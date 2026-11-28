@@ -1,0 +1,12 @@
+{
+    "mcpServers": {
+        "laravel-boost": {
+            "command": "wsl.exe",
+            "args": [
+                "/home/genival/.config/herd-lite/bin/php",
+                "/home/genival/projetos/organiza-casal/artisan",
+                "boost:mcp"
+            ]
+        }
+    }
+}
