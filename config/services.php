@@ -34,5 +34,9 @@ return [
             'channel' => env('SLACK_BOT_USER_DEFAULT_CHANNEL'),
         ],
     ],
+    
+    'finance_webhook' => [
+        'url' => env('FINANCE_WEBHOOK_URL'),
+    ],
 
 ];
