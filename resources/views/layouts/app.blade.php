@@ -57,7 +57,7 @@
                 <i class="bi bi-wallet2 me-1"></i> Contas
             </a>
             {{-- Na Aula 5 ativaremos este link do Simulador --}}
-            <a href="#" class="nav-module-link disabled opacity-50" title="Em breve na Aula 5">
+            <a href="{{ route('finance.simulator.index') }}" class="nav-module-link {{ request()->routeIs('finance.simulator.*') ? 'active' : '' }}">
                 <i class="bi bi-calculator me-1"></i> Simulador
             </a>
         </div>

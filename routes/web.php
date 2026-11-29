@@ -2,6 +2,7 @@
 
 use App\Core\Controllers\ProfileController;
 use App\Modules\Finance\Controllers\DashboardController;
+use App\Modules\Finance\Controllers\SimulatorController;
 use Illuminate\Support\Facades\Route;
 
 // Core: Seleção e gestão de perfis
@@ -16,4 +17,10 @@ Route::prefix('financas')->name('finance.')->group(function () {
     Route::delete('/expenses/{expense}', [DashboardController::class, 'destroyExpense'])->name('expenses.destroy');
     Route::post('/bills/{bill}/toggle-pay', [DashboardController::class, 'togglePay'])->name('bills.toggle-pay');
     Route::put('/bills/{bill}/amount', [DashboardController::class, 'updateAmount'])->name('bills.update-amount');
+
+    // Simulador de Impacto Futuro
+    Route::get('/simulador', [SimulatorController::class, 'index'])->name('simulator.index');
+    Route::post('/simulador', [SimulatorController::class, 'store'])->name('simulator.store');
+    Route::post('/simulador/{expense}/promote', [SimulatorController::class, 'promote'])->name('simulator.promote');
+    Route::delete('/simulador/{expense}', [SimulatorController::class, 'destroy'])->name('simulator.destroy');
 });
