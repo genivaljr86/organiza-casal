@@ -8,15 +8,37 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
+/**
+ * Comando Artisan executado diariamente (via Scheduler ou manualmente)
+ * para garantir a geração antecipada das faturas recorrentes do mês atual e seguinte,
+ * diagnosticar pendências financeiras e notificar serviços externos (ex: n8n) via Webhook.
+ */
 class CheckBillsCommand extends Command
 {
     /**
-     * Assinatura do comando para rodar no terminal ou no Scheduler.
+     * Assinatura do comando para execução via CLI ou Scheduler.
+     * A flag opcional --notify habilita o disparo do payload JSON para o Webhook configurado.
+     *
+     * @var string
      */
     protected $signature = 'finance:check-bills {--notify : Envia o resumo para o Webhook configurado}';
 
+    /**
+     * Descrição exibida na listagem de comandos do Artisan.
+     *
+     * @var string
+     */
     protected $description = 'Gera faturas recorrentes e verifica vencimentos próximos, atrasos e contas variáveis pendentes.';
 
+    /**
+     * Executa a rotina diária de verificação de contas:
+     * 1. Gera faturas recorrentes (fixas/variáveis) do mês atual e do próximo mês;
+     * 2. Filtra faturas atrasadas, vencendo em até 3 dias e variáveis aguardando confirmação;
+     * 3. Exibe tabela de resumo no terminal e dispara o Webhook caso --notify esteja ativo.
+     *
+     * @param ExpenseService $expenseService Serviço de gerenciamento de despesas e faturas
+     * @return int Código de saída do comando (Command::SUCCESS)
+     */
     public function handle(ExpenseService $expenseService): int
     {
         $this->info('Iniciando rotina diária do OrganizaCasal...');
@@ -32,10 +54,10 @@ class CheckBillsCommand extends Command
             ->orderBy('due_date', 'asc')
             ->get();
 
-        $overdue = $unpaidBills->filter(fn ($b) => $b->is_overdue);
-        $dueSoon = $unpaidBills->filter(fn ($b) => $b->is_due_soon);
+        $overdue = $unpaidBills->filter(fn (Bill $b) => $b->is_overdue);
+        $dueSoon = $unpaidBills->filter(fn (Bill $b) => $b->is_due_soon);
         $needsReview = $unpaidBills->where('status', 'needs_review')
-            ->filter(fn ($b) => $b->due_date->isCurrentMonth());
+            ->filter(fn (Bill $b) => $b->due_date->isCurrentMonth());
 
         // Exibe resumo limpo no terminal
         $this->table(
@@ -59,19 +81,19 @@ class CheckBillsCommand extends Command
                     'due_soon_count' => $dueSoon->count(),
                     'needs_review_count' => $needsReview->count(),
                 ],
-                'overdue' => $overdue->map(fn ($b) => [
+                'overdue' => $overdue->map(fn (Bill $b) => [
                     'title' => $b->expense->title,
                     'owner' => $b->expense->owner_name,
                     'due_date' => $b->due_date->format('d/m/Y'),
                     'amount' => (float) $b->amount,
                 ])->values(),
-                'due_soon' => $dueSoon->map(fn ($b) => [
+                'due_soon' => $dueSoon->map(fn (Bill $b) => [
                     'title' => $b->expense->title,
                     'owner' => $b->expense->owner_name,
                     'due_date' => $b->due_date->format('d/m/Y'),
                     'amount' => (float) $b->amount,
                 ])->values(),
-                'needs_review' => $needsReview->map(fn ($b) => [
+                'needs_review' => $needsReview->map(fn (Bill $b) => [
                     'title' => $b->expense->title,
                     'owner' => $b->expense->owner_name,
                     'due_date' => $b->due_date->format('d/m/Y'),

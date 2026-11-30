@@ -7,8 +7,15 @@ use App\Http\Controllers\Controller;
 use App\Modules\Finance\Models\Expense;
 use App\Modules\Finance\Services\ExpenseService;
 use App\Modules\Finance\Services\ForecastService;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\View\View;
 
+/**
+ * Controlador responsável pelo Simulador de Impacto Futuro.
+ * Permite projetar o orçamento dos próximos 12 meses, salvar cenários rascunho
+ * e efetivar simulações aprovadas como despesas reais do casal.
+ */
 class SimulatorController extends Controller
 {
     public function __construct(
@@ -16,18 +23,25 @@ class SimulatorController extends Controller
         protected ExpenseService $expenseService
     ) {}
 
-    public function index(Request $request)
+    /**
+     * Exibe a tela do simulador carregando simultaneamente as projeções de 12 meses
+     * para o orçamento total da casa ('all') e para o escopo individual ('mine_and_house'),
+     * evitando recarregamentos de página ao alternar os filtros no front-end.
+     */
+    public function index(Request $request): View|RedirectResponse
     {
         $activeProfile = Profile::find(session('active_profile_id'));
         if (!$activeProfile) {
             return redirect()->route('profiles.index');
         }
 
+        // Pré-calcula os dois escopos para troca instantânea via Alpine.js sem perder o formulário
         $projections = [
             'all' => $this->forecastService->getMonthlyProjection(12, null),
             'mine_and_house' => $this->forecastService->getMonthlyProjection(12, $activeProfile->id),
         ];
 
+        // Lista cenários rascunho salvos no banco para comparação
         $savedSimulations = Expense::with('profile')
             ->where('is_simulation', true)
             ->orderBy('created_at', 'desc')
@@ -43,8 +57,13 @@ class SimulatorController extends Controller
         ));
     }
 
-    public function store(Request $request)
+    /**
+     * Salva um novo cenário simulado (is_simulation = true) no banco de dados
+     * utilizando a Error Bag 'createSimulation'.
+     */
+    public function store(Request $request): RedirectResponse
     {
+        // Normaliza vírgula decimal brasileira e zeros à esquerda no dia de vencimento
         $request->merge([
             'base_amount' => str_replace(',', '.', (string) $request->input('base_amount')),
             'due_day' => ltrim((string) $request->input('due_day', '10'), '0'),
@@ -66,6 +85,7 @@ class SimulatorController extends Controller
             'total_installments.required' => 'Informe o número de parcelas.',
         ]);
 
+        // Define automaticamente o tipo conforme a quantidade de parcelas e marca como rascunho
         $data['type'] = $data['total_installments'] > 1 ? 'installment' : 'fixed';
         $data['is_simulation'] = true;
 
@@ -74,7 +94,11 @@ class SimulatorController extends Controller
         return back()->with('success', 'Cenário salvo na simulação!');
     }
 
-    public function promote(Expense $expense)
+    /**
+     * Efetiva um cenário simulado, convertendo-o em uma despesa real
+     * e redirecionando para o painel financeiro principal.
+     */
+    public function promote(Expense $expense): RedirectResponse
     {
         if (!$expense->is_simulation) {
             return back();
@@ -87,7 +111,10 @@ class SimulatorController extends Controller
             ->with('success', "'{$expense->title}' foi efetivada e já consta nas contas reais!");
     }
 
-    public function destroy(Expense $expense)
+    /**
+     * Descarta um cenário simulado rascunho e suas respectivas parcelas.
+     */
+    public function destroy(Expense $expense): RedirectResponse
     {
         if ($expense->is_simulation) {
             $expense->delete();

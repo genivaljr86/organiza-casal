@@ -8,22 +8,34 @@ use App\Modules\Finance\Models\Bill;
 use App\Modules\Finance\Models\Expense;
 use App\Modules\Finance\Services\ExpenseService;
 use Carbon\Carbon;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\View\View;
 
+/**
+ * Controlador principal do módulo financeiro.
+ * Gerencia a visualização mensal das contas, criação de novas despesas,
+ * alternância de status de pagamento, edição de valores variáveis e exclusão.
+ */
 class DashboardController extends Controller
 {
     public function __construct(
         protected ExpenseService $expenseService
     ) {}
 
-    public function index(Request $request)
+    /**
+     * Exibe o painel mensal de contas com filtros de período e escopo do casal,
+     * cards de resumo financeiro e alertas de vencimento ou revisão pendente.
+     */
+    public function index(Request $request): View|RedirectResponse
     {
         $activeProfile = Profile::find(session('active_profile_id'));
         if (!$activeProfile) {
             return redirect()->route('profiles.index');
         }
 
-        // Define o mês visualizado (padrão: mês atual)
+        // Define o mês visualizado a partir da query string ?month=YYYY-MM (padrão: mês atual)
         $monthParam = $request->query('month', now()->format('Y-m'));
         try {
             $currentMonth = Carbon::createFromFormat('Y-m', $monthParam)->startOfMonth();
@@ -31,10 +43,10 @@ class DashboardController extends Controller
             $currentMonth = now()->startOfMonth();
         }
 
-        // Garante que contas fixas e variáveis ativas existam nesse mês
+        // Garante que todas as despesas fixas e variáveis ativas possuam fatura gerada neste mês
         $this->expenseService->ensureRecurringBillsForMonth($currentMonth);
 
-        // Filtro de escopo: 'all' (padrão), 'mine_and_house', 'only_mine'
+        // Filtro de visualização: 'all' (Todas da Casa), 'mine_and_house' (Minhas + Casa), 'only_mine' (Só Minhas)
         $scope = $request->query('scope', 'all');
 
         $billsQuery = Bill::with(['expense.profile', 'paidBy'])
@@ -52,19 +64,19 @@ class DashboardController extends Controller
                     $q->where('profile_id', $activeProfile->id);
                 }
             })
-            ->orderByRaw("CASE WHEN status = 'paid' THEN 1 ELSE 0 END ASC") // Pendentes primeiro
+            ->orderByRaw("CASE WHEN status = 'paid' THEN 1 ELSE 0 END ASC") // Mantém faturas pendentes no topo
             ->orderBy('due_date', 'asc');
 
         $bills = $billsQuery->get();
 
-        // Totais dos cards (considerando 50% para contas da Casa quando o filtro for 'mine_and_house')
-        $totalAmount = $bills->sum(fn ($b) => $b->getAmountForScope($scope));
-        $paidAmount = $bills->where('status', 'paid')->sum(fn ($b) => $b->getAmountForScope($scope));
-        $pendingAmount = $bills->where('status', '!=', 'paid')->sum(fn ($b) => $b->getAmountForScope($scope));
+        // Totalizadores dos cards superiores (considera 50% nas contas da Casa quando o filtro é 'mine_and_house')
+        $totalAmount = $bills->sum(fn (Bill $b) => $b->getAmountForScope($scope));
+        $paidAmount = $bills->where('status', 'paid')->sum(fn (Bill $b) => $b->getAmountForScope($scope));
+        $pendingAmount = $bills->where('status', '!=', 'paid')->sum(fn (Bill $b) => $b->getAmountForScope($scope));
 
-        // Alertas críticos do mês
-        $overdueBills = $bills->filter(fn ($b) => $b->is_overdue);
-        $dueSoonBills = $bills->filter(fn ($b) => $b->is_due_soon);
+        // Separa faturas que exigem atenção imediata nos banners de alerta
+        $overdueBills = $bills->filter(fn (Bill $b) => $b->is_overdue);
+        $dueSoonBills = $bills->filter(fn (Bill $b) => $b->is_due_soon);
         $reviewBills = $bills->where('status', 'needs_review');
 
         $profiles = Profile::orderBy('id')->get();
@@ -84,9 +96,13 @@ class DashboardController extends Controller
         ));
     }
 
-    public function storeExpense(Request $request)
+    /**
+     * Valida e cria uma nova despesa (fixa, variável ou parcelada).
+     * Utiliza a Error Bag 'createExpense' para reabrir o modal correto em caso de falha.
+     */
+    public function storeExpense(Request $request): RedirectResponse
     {
-        // Normaliza vírgula para ponto no valor e remove zeros à esquerda no dia (ex: "07" -> "7")
+        // Normaliza vírgula decimal brasileira (ex: "2000,62" -> "2000.62") e zeros à esquerda no dia (ex: "07" -> "7")
         $request->merge([
             'base_amount' => str_replace(',', '.', (string) $request->input('base_amount')),
             'due_day' => ltrim((string) $request->input('due_day'), '0'),
@@ -120,7 +136,11 @@ class DashboardController extends Controller
         return back()->with('success', 'Despesa cadastrada com sucesso!');
     }
 
-    public function togglePay(Bill $bill)
+    /**
+     * Alterna o estado de pagamento de uma fatura entre paga ('paid') e pendente ('pending'),
+     * registrando qual perfil efetuou a baixa.
+     */
+    public function togglePay(Bill $bill): RedirectResponse
     {
         $activeProfileId = session('active_profile_id');
         if (!$activeProfileId) {
@@ -130,16 +150,21 @@ class DashboardController extends Controller
         $this->expenseService->toggleBillPayment($bill, $activeProfileId);
 
         $msg = $bill->status === 'paid' ? 'Conta marcada como paga!' : 'Pagamento desfeito.';
+
         return back()->with('success', $msg);
     }
 
-    public function updateAmount(Request $request, Bill $bill)
+    /**
+     * Atualiza o valor efetivo de uma fatura (especialmente útil em contas variáveis como Luz/Água).
+     * Em caso de erro de validação, grava 'failed_bill_id' na sessão para reabrir o modal da fatura exata.
+     */
+    public function updateAmount(Request $request, Bill $bill): RedirectResponse
     {
         $request->merge([
             'amount' => str_replace(',', '.', (string) $request->input('amount')),
         ]);
 
-        $validator = \Illuminate\Support\Facades\Validator::make($request->all(), [
+        $validator = Validator::make($request->all(), [
             'amount' => 'required|numeric|min:0',
             'update_base' => 'nullable|boolean',
         ], [
@@ -166,9 +191,13 @@ class DashboardController extends Controller
         return back()->with('success', 'Valor da fatura atualizado!');
     }
 
-    public function destroyExpense(Expense $expense)
+    /**
+     * Remove permanentemente o contrato de despesa e todas as suas faturas vinculadas.
+     */
+    public function destroyExpense(Expense $expense): RedirectResponse
     {
         $expense->delete();
+
         return back()->with('success', 'Despesa e suas parcelas foram removidas.');
     }
 }
