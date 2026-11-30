@@ -7,11 +7,20 @@ use App\Modules\Finance\Models\Expense;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
+/**
+ * Serviço responsável pelas regras de negócio do ciclo de vida das despesas
+ * e faturas mensais (criação atômica, parcelamento, geração sob demanda,
+ * atualização de contas variáveis e baixa de pagamento).
+ */
 class ExpenseService
 {
     /**
      * Calcula a data de vencimento segura para um mês/ano específico,
-     * evitando que dia 31 em fevereiro vire março.
+     * evitando que dias como 31 em fevereiro transbordem para março.
+     *
+     * @param Carbon $monthReference Data base do mês desejado
+     * @param int $dueDay Dia desejado de vencimento (1 a 31)
+     * @return Carbon Data de vencimento ajustada ao limite de dias do mês
      */
     public function resolveDueDate(Carbon $monthReference, int $dueDay): Carbon
     {
@@ -22,8 +31,11 @@ class ExpenseService
     }
 
     /**
-     * Cria uma nova despesa (fixa, variável, parcelada ou simulação)
-     * e gera suas respectivas faturas (bills).
+     * Cria uma nova despesa (fixa, variável, parcelada ou simulação) de forma atômica
+     * e gera suas respectivas faturas iniciais ou parcelas futuras.
+     *
+     * @param array<string, mixed> $data Dados validados da despesa
+     * @return Expense Contrato de despesa criado
      */
     public function createExpense(array $data): Expense
     {
@@ -48,7 +60,7 @@ class ExpenseService
             if ($expense->type === 'installment') {
                 $this->generateInstallmentBills($expense, $startDate);
             } else {
-                // Para fixa ou variável, gera a primeira fatura no mês de início
+                // Para fixa ou variável, gera apenas a fatura do mês inicial (os próximos meses nascem sob demanda)
                 $this->ensureBillExistsForMonth($expense, $startDate);
             }
 
@@ -57,7 +69,10 @@ class ExpenseService
     }
 
     /**
-     * Gera todas as N parcelas futuras de uma compra parcelada.
+     * Gera todas as N parcelas futuras de uma compra parcelada a partir do mês de início.
+     *
+     * @param Expense $expense Contrato da compra parcelada
+     * @param Carbon $startDate Mês da primeira parcela
      */
     protected function generateInstallmentBills(Expense $expense, Carbon $startDate): void
     {
@@ -76,8 +91,10 @@ class ExpenseService
     }
 
     /**
-     * Garante que todas as despesas fixas e variáveis ativas possuam
+     * Garante que todas as despesas fixas e variáveis ativas (não simuladas) possuam
      * uma fatura gerada para o mês solicitado (Lazy Generation).
+     *
+     * @param Carbon $monthReference Mês que está sendo consultado ou projetado
      */
     public function ensureRecurringBillsForMonth(Carbon $monthReference): void
     {
@@ -96,7 +113,12 @@ class ExpenseService
     }
 
     /**
-     * Cria a fatura do mês para uma despesa recorrente caso ainda não exista.
+     * Cria a fatura do mês para uma despesa recorrente caso ainda não exista no banco.
+     * Contas variáveis nascem com status 'needs_review' para lembrar o casal de lançar o valor real.
+     *
+     * @param Expense $expense Contrato recorrente
+     * @param Carbon $monthStart Primeiro dia do mês alvo
+     * @return Bill Fatura existente ou recém-criada
      */
     public function ensureBillExistsForMonth(Expense $expense, Carbon $monthStart): Bill
     {
@@ -109,7 +131,7 @@ class ExpenseService
             return $existing;
         }
 
-        // Se for conta variável, nasce com status 'needs_review' para alertar o casal!
+        // Contas variáveis nascem aguardando confirmação do valor real da fatura
         $initialStatus = $expense->type === 'variable' ? 'needs_review' : 'pending';
 
         return Bill::create([
@@ -122,8 +144,13 @@ class ExpenseService
     }
 
     /**
-     * Atualiza o valor de uma fatura variável e muda o status para 'pending'
-     * (ou mantém 'paid' se já foi paga).
+     * Atualiza o valor efetivo de uma fatura e libera o status 'needs_review' para 'pending'.
+     * Opcionalmente atualiza o valor estimado padrão do contrato para os meses seguintes.
+     *
+     * @param Bill $bill Fatura a ser atualizada
+     * @param float $newAmount Novo valor confirmado da fatura
+     * @param bool $updateBaseEstimate Se true, atualiza também o base_amount do contrato
+     * @return Bill Fatura atualizada
      */
     public function updateBillAmount(Bill $bill, float $newAmount, bool $updateBaseEstimate = false): Bill
     {
@@ -135,7 +162,7 @@ class ExpenseService
 
         $bill->save();
 
-        // Opcional: atualiza o valor estimado padrão para os próximos meses
+        // Atualiza o valor base estimado para gerar os próximos meses com o novo patamar
         if ($updateBaseEstimate) {
             $bill->expense->update(['base_amount' => $newAmount]);
         }
@@ -144,7 +171,12 @@ class ExpenseService
     }
 
     /**
-     * Marca uma fatura como paga (ou desfaz o pagamento).
+     * Alterna o estado de pagamento de uma fatura entre paga ('paid') e pendente.
+     * Ao desfazer o pagamento de uma variável com valor zerado, retorna para 'needs_review'.
+     *
+     * @param Bill $bill Fatura alvo
+     * @param int $profileId ID do perfil que está registrando ou desfazendo o pagamento
+     * @return Bill Fatura atualizada
      */
     public function toggleBillPayment(Bill $bill, int $profileId): Bill
     {
