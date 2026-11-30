@@ -17,76 +17,66 @@ class ForecastService
      * Retorna a projeção financeira mês a mês para os próximos N meses,
      * separando o que é comprometimento real e o que é simulação.
      */
-    public function getMonthlyProjection(int $monthsAhead = 12, ?int $profileFilterId = null): Collection
+    public function getMonthlyProjection(int $months = 12, ?int $profileId = null): Collection
     {
+        $scope = $profileId ? 'mine_and_house' : 'all';
         $projection = collect();
-        $baseMonth = now()->startOfMonth();
+        $startMonth = now()->startOfMonth();
 
-        // Carrega despesas fixas/variáveis ativas para projetar nos meses futuros
-        // mesmo antes de suas faturas serem geradas individualmente
-        $recurringExpenses = Expense::whereIn('type', ['fixed', 'variable'])
-            ->where('is_active', true)
-            ->when($profileFilterId, function ($q) use ($profileFilterId) {
-                $q->where(function ($sub) use ($profileFilterId) {
-                    $sub->where('profile_id', $profileFilterId)
-                        ->orWhereNull('profile_id');
-                });
-            })
-            ->get();
+        for ($i = 0; $i < $months; $i++) {
+            $targetMonth = $startMonth->copy()->addMonths($i);
 
-        for ($i = 0; $i < $monthsAhead; $i++) {
-            $currentMonth = $baseMonth->copy()->addMonths($i);
-            $monthKey = $currentMonth->format('Y-m');
+            // Garante que contas fixas/variáveis reais existam para o mês projetado
+            $this->expenseService->ensureRecurringBillsForMonth($targetMonth);
 
-            // 1. Faturas reais já existentes nesse mês (parceladas + recorrentes já geradas)
+            // 1. Faturas reais do mês
             $realBills = Bill::with('expense')
-                ->whereYear('due_date', $currentMonth->year)
-                ->whereMonth('due_date', $currentMonth->month)
-                ->whereHas('expense', function ($q) use ($profileFilterId) {
+                ->whereYear('due_date', $targetMonth->year)
+                ->whereMonth('due_date', $targetMonth->month)
+                ->whereHas('expense', function ($q) use ($profileId) {
                     $q->where('is_simulation', false);
-                    if ($profileFilterId) {
-                        $q->where(function ($sub) use ($profileFilterId) {
-                            $sub->where('profile_id', $profileFilterId)
-                                ->orWhereNull('profile_id');
-                        });
+                    if ($profileId) {
+                        $q->where(fn ($sub) => $sub->where('profile_id', $profileId)->orWhereNull('profile_id'));
                     }
                 })
                 ->get();
 
-            $realTotal = $realBills->sum('amount');
+            $realTotal = $realBills->sum(fn (Bill $bill) => $bill->getAmountForScope($scope));
 
-            // 2. Soma estimativa das recorrentes que ainda não têm fatura gerada nesse mês futuro
-            $generatedExpenseIds = $realBills->pluck('expense_id')->toArray();
-            $projectedRecurringTotal = $recurringExpenses
-                ->where('is_simulation', false)
-                ->filter(fn ($exp) => $exp->start_date->lte($currentMonth->copy()->endOfMonth()))
-                ->whereNotIn('id', $generatedExpenseIds)
-                ->sum('base_amount');
-
-            // 3. Faturas de simulações salvas para esse mês
-            $simulatedBills = Bill::with('expense')
-                ->whereYear('due_date', $currentMonth->year)
-                ->whereMonth('due_date', $currentMonth->month)
-                ->whereHas('expense', function ($q) use ($profileFilterId) {
-                    $q->where('is_simulation', true);
-                    if ($profileFilterId) {
-                        $q->where(function ($sub) use ($profileFilterId) {
-                            $sub->where('profile_id', $profileFilterId)
-                                ->orWhereNull('profile_id');
-                        });
-                    }
+            // 2. Cenários simulados salvos (expenses com is_simulation = true)
+            $simulatedExpenses = Expense::where('is_simulation', true)
+                ->when($profileId, function ($q) use ($profileId) {
+                    $q->where(fn ($sub) => $sub->where('profile_id', $profileId)->orWhereNull('profile_id'));
                 })
                 ->get();
 
-            $simulatedTotal = $simulatedBills->sum('amount');
+            $simulatedTotal = $simulatedExpenses->sum(function (Expense $exp) use ($targetMonth, $scope) {
+                $expStart = $exp->start_date->copy()->startOfMonth();
+                if ($targetMonth->lt($expStart)) {
+                    return 0;
+                }
+
+                $monthsDiff = $expStart->diffInMonths($targetMonth);
+
+                if ($exp->type === 'installment' && $monthsDiff >= $exp->total_installments) {
+                    return 0;
+                }
+
+                $amount = (float) $exp->base_amount;
+
+                if ($scope === 'mine_and_house' && is_null($exp->profile_id)) {
+                    return round($amount / 2, 2);
+                }
+
+                return $amount;
+            });
 
             $projection->push([
-                'month_key' => $monthKey,
-                'label' => ucfirst($currentMonth->translatedFormat('M/Y')),
-                'real_total' => round($realTotal + $projectedRecurringTotal, 2),
-                'simulated_total' => round($simulatedTotal, 2),
-                'combined_total' => round($realTotal + $projectedRecurringTotal + $simulatedTotal, 2),
-                'installments_count' => $realBills->filter(fn ($b) => $b->expense->type === 'installment')->count(),
+                'month_key' => $targetMonth->format('Y-m'),
+                'label' => ucfirst($targetMonth->translatedFormat('M/Y')),
+                'real_total' => round((float) $realTotal, 2),
+                'simulated_total' => round((float) $simulatedTotal, 2),
+                'combined_total' => round((float) ($realTotal + $simulatedTotal), 2),
             ]);
         }
 
