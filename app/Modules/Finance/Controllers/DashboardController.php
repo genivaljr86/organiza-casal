@@ -57,10 +57,10 @@ class DashboardController extends Controller
 
         $bills = $billsQuery->get();
 
-        // Totalizadores
-        $totalAmount = $bills->sum('amount');
-        $paidAmount = $bills->where('status', 'paid')->sum('amount');
-        $pendingAmount = $bills->where('status', '!=', 'paid')->sum('amount');
+        // Totais dos cards (considerando 50% para contas da Casa quando o filtro for 'mine_and_house')
+        $totalAmount = $bills->sum(fn ($b) => $b->getAmountForScope($scope));
+        $paidAmount = $bills->where('status', 'paid')->sum(fn ($b) => $b->getAmountForScope($scope));
+        $pendingAmount = $bills->where('status', '!=', 'paid')->sum(fn ($b) => $b->getAmountForScope($scope));
 
         // Alertas críticos do mês
         $overdueBills = $bills->filter(fn ($b) => $b->is_overdue);

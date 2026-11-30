@@ -59,4 +59,19 @@ class Bill extends Model
 
         return "{$this->installment_number}/{$this->expense->total_installments}";
     }
+
+    /**
+     * Retorna o valor efetivo da fatura considerando o escopo de visualização.
+     * Em 'mine_and_house', contas compartilhadas da casa (profile_id null) valem 50%.
+     */
+    public function getAmountForScope(string $scope): float
+    {
+        $isSharedHouse = is_null($this->expense->profile_id);
+
+        if ($scope === 'mine_and_house' && $isSharedHouse) {
+            return round((float) $this->amount / 2, 2);
+        }
+
+        return (float) $this->amount;
+    }
 }

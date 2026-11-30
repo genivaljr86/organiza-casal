@@ -82,7 +82,7 @@
                         </div>
                         <div class="col-6">
                             <label class="form-label small">Responsável</label>
-                            <select name="profile_id" class="form-select">
+                            <select name="profile_id" x-model="selectedProfileId" class="form-select">
                                 <option value="">Compartilhada (Casa)</option>
                                 @foreach($profiles as $p)
                                     <option value="{{ $p->id }}">{{ $p->name }}</option>
@@ -214,6 +214,7 @@
             rawAmount: '{{ old('base_amount', '') }}',
             installments: {{ old('total_installments', 6) }},
             startMonthIndex: 1,
+            selectedProfileId: '',
 
             get rows() {
                 return this.projections[this.scope] || [];
@@ -237,6 +238,16 @@
                 if (this.parsedAmount <= 0 || count <= 0) return 0;
 
                 if (monthIndex >= start && monthIndex < (start + count)) {
+                    if (this.scope === 'mine_and_house') {
+                        // Compartilhada (Casa): soma metade
+                        if (this.selectedProfileId === '') {
+                            return this.parsedAmount / 2;
+                        }
+                        // Outro perfil (ex: Júlia): não entra no orçamento de Genival
+                        if (String(this.selectedProfileId) !== '{{ $activeProfile->id }}') {
+                            return 0;
+                        }
+                    }
                     return this.parsedAmount;
                 }
                 return 0;
