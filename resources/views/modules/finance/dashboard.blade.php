@@ -175,10 +175,20 @@
                             </td>
 
                             <!-- Valor -->
-                            <td class="text-end fw-semibold text-nowrap">
-                                R$ {{ number_format($bill->amount, 2, ',', '.') }}
-                                @if($bill->status === 'needs_review')
-                                    <i class="bi bi-exclamation-circle-fill text-info ms-1" title="Valor estimado - clique no lápis para confirmar o valor real"></i>
+                            <td class="text-end fw-semibold text-white">
+                                @php
+                                    $isSplitView = ($scope === 'mine_and_house' && is_null($bill->expense->profile_id));
+                                    $displayAmount = $bill->getAmountForScope($scope);
+                                @endphp
+
+                                <div>
+                                    R$ {{ number_format($displayAmount, 2, ',', '.') }}
+                                </div>
+
+                                @if($isSplitView)
+                                    <div class="small fw-normal text-info" style="font-size: 0.75rem;">
+                                        ½ de R$ {{ number_format($bill->amount, 2, ',', '.') }}
+                                    </div>
                                 @endif
                             </td>
 
