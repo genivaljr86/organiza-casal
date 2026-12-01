@@ -6,7 +6,9 @@ use App\Core\Models\Profile;
 use App\Http\Controllers\Controller;
 use App\Modules\Finance\Models\Bill;
 use App\Modules\Finance\Models\Expense;
+use App\Modules\Finance\Models\Income;
 use App\Modules\Finance\Services\ExpenseService;
+use App\Modules\Finance\Services\IncomeService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -15,18 +17,19 @@ use Illuminate\View\View;
 
 /**
  * Controlador principal do módulo financeiro.
- * Gerencia a visualização mensal das contas, criação de novas despesas,
- * alternância de status de pagamento, edição de valores variáveis e exclusão.
+ * Gerencia a visualização mensal das contas e receitas, cálculo de saldo livre,
+ * criação de novas despesas, alternância de pagamento, edição de valores e exclusão.
  */
 class DashboardController extends Controller
 {
     public function __construct(
-        protected ExpenseService $expenseService
+        protected ExpenseService $expenseService,
+        protected IncomeService $incomeService
     ) {}
 
     /**
-     * Exibe o painel mensal de contas com filtros de período e escopo do casal,
-     * cards de resumo financeiro e alertas de vencimento ou revisão pendente.
+     * Exibe o painel mensal com filtros de período e escopo do casal,
+     * cards de receitas, despesas e saldo livre, além de alertas de vencimento.
      */
     public function index(Request $request): View|RedirectResponse
     {
@@ -69,10 +72,15 @@ class DashboardController extends Controller
 
         $bills = $billsQuery->get();
 
-        // Totalizadores dos cards superiores (considera 50% nas contas da Casa quando o filtro é 'mine_and_house')
-        $totalAmount = $bills->sum(fn (Bill $b) => $b->getAmountForScope($scope));
-        $paidAmount = $bills->where('status', 'paid')->sum(fn (Bill $b) => $b->getAmountForScope($scope));
-        $pendingAmount = $bills->where('status', '!=', 'paid')->sum(fn (Bill $b) => $b->getAmountForScope($scope));
+        // Totalizadores de despesas (considera 50% nas contas da Casa quando o filtro é 'mine_and_house')
+        $totalAmount = round((float) $bills->sum(fn (Bill $b) => $b->getAmountForScope($scope)), 2);
+        $paidAmount = round((float) $bills->where('status', 'paid')->sum(fn (Bill $b) => $b->getAmountForScope($scope)), 2);
+        $pendingAmount = round((float) $bills->where('status', '!=', 'paid')->sum(fn (Bill $b) => $b->getAmountForScope($scope)), 2);
+
+        // Receitas vigentes no mês para o escopo selecionado e cálculo do Saldo Livre
+        $incomes = $this->incomeService->getIncomesForMonth($currentMonth, $scope, $activeProfile->id);
+        $totalIncome = round((float) $incomes->sum(fn (Income $inc) => $inc->getAmountForScope($scope)), 2);
+        $freeBalance = round((float) ($totalIncome - $totalAmount), 2);
 
         // Separa faturas que exigem atenção imediata nos banners de alerta
         $overdueBills = $bills->filter(fn (Bill $b) => $b->is_overdue);
@@ -90,6 +98,9 @@ class DashboardController extends Controller
             'totalAmount',
             'paidAmount',
             'pendingAmount',
+            'incomes',
+            'totalIncome',
+            'freeBalance',
             'overdueBills',
             'dueSoonBills',
             'reviewBills'

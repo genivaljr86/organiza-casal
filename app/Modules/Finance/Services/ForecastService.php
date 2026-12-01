@@ -13,17 +13,18 @@ use Illuminate\Support\Collection;
 class ForecastService
 {
     public function __construct(
-        protected ExpenseService $expenseService
+        protected ExpenseService $expenseService,
+        protected IncomeService $incomeService
     ) {}
 
     /**
      * Retorna a projeção financeira mês a mês para os próximos N meses,
-     * separando o comprometimento real dos cenários simulados salvos.
-     * Quando $profileId é informado, aplica o escopo 'mine_and_house' (50% das contas da Casa).
+     * separando receitas previstas, comprometimento real, cenários simulados e saldo livre.
+     * Quando $profileId é informado, aplica o escopo 'mine_and_house' (50% das contas/rendas da Casa).
      *
      * @param int $months Quantidade de meses futuros a projetar (padrão: 12)
      * @param int|null $profileId ID do perfil ativo (null = Orçamento Total da Casa)
-     * @return Collection<int, array<string, mixed>> Lista mensal com month_key, label e totais
+     * @return Collection<int, array<string, mixed>> Lista mensal com totais de despesas, receitas e saldo livre
      */
     public function getMonthlyProjection(int $months = 12, ?int $profileId = null): Collection
     {
@@ -81,12 +82,19 @@ class ForecastService
                 return $amount;
             });
 
+            // 3. Soma das receitas vigentes no mês projetado e cálculo do saldo livre
+            $incomeTotal = $this->incomeService->getTotalIncomeForMonth($targetMonth, $scope, $profileId);
+            $combinedTotal = round((float) ($realTotal + $simulatedTotal), 2);
+            $freeBalance = round((float) ($incomeTotal - $combinedTotal), 2);
+
             $projection->push([
                 'month_key' => $targetMonth->format('Y-m'),
                 'label' => ucfirst($targetMonth->translatedFormat('M/Y')),
                 'real_total' => round((float) $realTotal, 2),
                 'simulated_total' => round((float) $simulatedTotal, 2),
-                'combined_total' => round((float) ($realTotal + $simulatedTotal), 2),
+                'combined_total' => $combinedTotal,
+                'income_total' => $incomeTotal,
+                'free_balance' => $freeBalance,
             ]);
         }
 

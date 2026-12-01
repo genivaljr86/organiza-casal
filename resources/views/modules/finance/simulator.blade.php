@@ -8,7 +8,7 @@
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
         <div>
             <h2 class="h4 mb-1 fw-semibold text-white">Simulador de Compras & Comprometimento</h2>
-            <p class="text-secondary small mb-0">Teste o impacto de novas parcelas nos próximos 12 meses antes de fechar negócio.</p>
+            <p class="text-secondary small mb-0">Teste o impacto de novas parcelas nas receitas e no saldo livre dos próximos 12 meses.</p>
         </div>
 
         <div class="btn-group" role="group">
@@ -163,7 +163,7 @@
             </div>
         </div>
 
-        <!-- Coluna Direita: Tabela de Projeção dos Próximos 12 Meses -->
+        <!-- Coluna Direita: Tabela de Projeção dos Próximos 12 Meses com Receitas e Saldo Livre -->
         <div class="col-lg-7">
             <div class="card-dark overflow-hidden">
                 <div class="p-3 border-bottom border-secondary d-flex justify-content-between align-items-center">
@@ -178,22 +178,28 @@
                         <thead class="table-active text-secondary small text-uppercase">
                             <tr>
                                 <th class="ps-3">Mês</th>
+                                <th class="text-end">Receitas</th>
                                 <th class="text-end">Contas Reais</th>
-                                <th class="text-end">Cenários Salvos</th>
-                                <th class="text-end">Teste Atual</th>
-                                <th class="text-end pe-3">Total Projetado</th>
+                                <th class="text-end">Simulações</th>
+                                <th class="text-end">Total Saídas</th>
+                                <th class="text-end pe-3">Saldo Livre</th>
                             </tr>
                         </thead>
                         <tbody>
                             <template x-for="(row, index) in rows" :key="row.month_key">
                                 <tr :class="liveTestForMonth(index) > 0 ? 'table-active' : ''">
                                     <td class="ps-3 fw-medium text-white" x-text="row.label"></td>
+                                    <td class="text-end text-info" x-text="formatMoney(row.income_total)"></td>
                                     <td class="text-end text-secondary" x-text="formatMoney(row.real_total)"></td>
-                                    <td class="text-end text-info" x-text="row.simulated_total > 0 ? '+ ' + formatMoney(row.simulated_total) : '-'"></td>
-                                    <td class="text-end text-warning fw-medium" x-text="liveTestForMonth(index) > 0 ? '+ ' + formatMoney(liveTestForMonth(index)) : '-'"></td>
-                                    <td class="text-end pe-3 fw-bold"
-                                        :class="(row.combined_total + liveTestForMonth(index)) > row.real_total ? 'text-warning' : 'text-white'"
+                                    <td class="text-end text-warning"
+                                        x-text="(row.simulated_total + liveTestForMonth(index)) > 0 ? '+ ' + formatMoney(row.simulated_total + liveTestForMonth(index)) : '-'">
+                                    </td>
+                                    <td class="text-end fw-semibold text-white"
                                         x-text="formatMoney(row.combined_total + liveTestForMonth(index))">
+                                    </td>
+                                    <td class="text-end pe-3 fw-bold"
+                                        :class="freeBalanceForMonth(row, index) >= 0 ? 'text-success' : 'text-danger'"
+                                        x-text="formatMoney(freeBalanceForMonth(row, index))">
                                     </td>
                                 </tr>
                             </template>
@@ -251,6 +257,11 @@
                     return this.parsedAmount;
                 }
                 return 0;
+            },
+
+            freeBalanceForMonth(row, monthIndex) {
+                const totalOut = Number(row.combined_total || 0) + this.liveTestForMonth(monthIndex);
+                return Number(row.income_total || 0) - totalOut;
             },
 
             formatMoney(value) {

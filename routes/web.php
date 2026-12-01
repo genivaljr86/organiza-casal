@@ -3,6 +3,7 @@
 use App\Core\Controllers\ProfileController;
 use App\Modules\Finance\Controllers\DashboardController;
 use App\Modules\Finance\Controllers\SimulatorController;
+use App\Modules\Finance\Controllers\IncomeController;
 use Illuminate\Support\Facades\Route;
 
 // Core: Seleção e gestão de perfis
@@ -23,4 +24,9 @@ Route::prefix('financas')->name('finance.')->group(function () {
     Route::post('/simulador', [SimulatorController::class, 'store'])->name('simulator.store');
     Route::post('/simulador/{expense}/promote', [SimulatorController::class, 'promote'])->name('simulator.promote');
     Route::delete('/simulador/{expense}', [SimulatorController::class, 'destroy'])->name('simulator.destroy');
+
+    // Rotas de Receitas e Saldo Livre
+    Route::post('/receitas', [IncomeController::class, 'store'])->name('incomes.store');
+    Route::put('/receitas/{income}/reajustar', [IncomeController::class, 'adjust'])->name('incomes.adjust');
+    Route::delete('/receitas/{income}', [IncomeController::class, 'destroy'])->name('incomes.destroy');
 });
