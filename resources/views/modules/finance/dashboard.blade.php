@@ -8,7 +8,7 @@
     $nextMonth = $currentMonth->copy()->addMonth()->format('Y-m');
 @endphp
 
-<!-- Cabeçalho: Navegação de Mês + Botão Nova Conta -->
+<!-- Cabeçalho: Navegação de Mês + Botões de Lançamento (Receita e Despesa) -->
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
     <div class="d-flex align-items-center gap-2">
         <a href="{{ route('finance.dashboard', ['month' => $prevMonth, 'scope' => $scope]) }}" class="btn btn-outline-secondary">
@@ -27,12 +27,17 @@
         @endif
     </div>
 
-    <button type="button" class="btn btn-primary fw-medium" data-bs-toggle="modal" data-bs-target="#newExpenseModal">
-        <i class="bi bi-plus-lg me-1"></i> Nova Conta / Parcelamento
-    </button>
+    <div class="d-flex flex-wrap gap-2">
+        <button type="button" class="btn btn-outline-info fw-medium" data-bs-toggle="modal" data-bs-target="#newIncomeModal">
+            <i class="bi bi-cash-coin me-1"></i> Nova Receita / Extra
+        </button>
+        <button type="button" class="btn btn-primary fw-medium" data-bs-toggle="modal" data-bs-target="#newExpenseModal">
+            <i class="bi bi-plus-lg me-1"></i> Nova Conta / Parcelamento
+        </button>
+    </div>
 </div>
 
-<!-- Faixa de Alertas Inteligentes (Resolvendo as dores da planilha!) -->
+<!-- Faixa de Alertas Inteligentes -->
 @if($overdueBills->isNotEmpty() || $reviewBills->isNotEmpty() || $dueSoonBills->isNotEmpty())
     <div class="d-flex flex-column gap-2 mb-4">
         @if($overdueBills->isNotEmpty())
@@ -67,24 +72,36 @@
     </div>
 @endif
 
-<!-- Cards de Resumo Financeiro -->
+<!-- Cards de Resumo Financeiro: Receitas, Contas, Status de Pagamento e Saldo Livre -->
 <div class="row g-3 mb-4">
-    <div class="col-md-4">
-        <div class="card-dark p-3">
-            <div class="text-secondary small text-uppercase fw-semibold mb-1">Total Previsto no Mês</div>
-            <div class="h3 mb-0 fw-bold text-white">R$ {{ number_format($totalAmount, 2, ',', '.') }}</div>
+    <div class="col-6 col-xl-3">
+        <div class="card-dark p-3 h-100">
+            <div class="text-secondary small text-uppercase fw-semibold mb-1">Receitas no Mês</div>
+            <div class="h4 mb-0 fw-bold text-info">R$ {{ number_format($totalIncome, 2, ',', '.') }}</div>
         </div>
     </div>
-    <div class="col-md-4">
-        <div class="card-dark p-3">
-            <div class="text-secondary small text-uppercase fw-semibold mb-1">Já Pago</div>
-            <div class="h3 mb-0 fw-bold text-success">R$ {{ number_format($paidAmount, 2, ',', '.') }}</div>
+    <div class="col-6 col-xl-3">
+        <div class="card-dark p-3 h-100">
+            <div class="text-secondary small text-uppercase fw-semibold mb-1">Total de Contas</div>
+            <div class="h4 mb-0 fw-bold text-white">R$ {{ number_format($totalAmount, 2, ',', '.') }}</div>
+            <div class="small text-secondary mt-1" style="font-size: 0.78rem;">
+                Pago: <span class="text-success fw-medium">R$ {{ number_format($paidAmount, 2, ',', '.') }}</span> ·
+                Falta: <span class="text-warning fw-medium">R$ {{ number_format($pendingAmount, 2, ',', '.') }}</span>
+            </div>
         </div>
     </div>
-    <div class="col-md-4">
-        <div class="card-dark p-3">
+    <div class="col-6 col-xl-3">
+        <div class="card-dark p-3 h-100">
             <div class="text-secondary small text-uppercase fw-semibold mb-1">Falta Pagar</div>
-            <div class="h3 mb-0 fw-bold text-warning">R$ {{ number_format($pendingAmount, 2, ',', '.') }}</div>
+            <div class="h4 mb-0 fw-bold text-warning">R$ {{ number_format($pendingAmount, 2, ',', '.') }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="card-dark p-3 h-100">
+            <div class="text-secondary small text-uppercase fw-semibold mb-1">Saldo Livre Previsto</div>
+            <div class="h4 mb-0 fw-bold {{ $freeBalance >= 0 ? 'text-success' : 'text-danger' }}">
+                R$ {{ number_format($freeBalance, 2, ',', '.') }}
+            </div>
         </div>
     </div>
 </div>
@@ -106,11 +123,11 @@
         </a>
     </div>
 
-    <span class="text-secondary small">{{ $bills->count() }} lançamento(s) exibido(s)</span>
+    <span class="text-secondary small">{{ $bills->count() }} conta(s) · {{ $incomes->count() }} receita(s)</span>
 </div>
 
 <!-- Tabela Principal de Contas -->
-<div class="card-dark overflow-hidden">
+<div class="card-dark overflow-hidden mb-4">
     @if($bills->isEmpty())
         <div class="p-5 text-center text-secondary">
             <i class="bi bi-inbox fs-1 d-block mb-2"></i>
@@ -290,7 +307,129 @@
     @endif
 </div>
 
-<!-- Modal: Nova Conta / Parcelamento (com Alpine.js para alternar campos dinâmicos) -->
+<!-- Seção de Fontes de Receita do Mês (Salários Fixos + Extras Esporádicos) -->
+<div class="card-dark overflow-hidden">
+    <div class="p-3 border-bottom border-secondary d-flex justify-content-between align-items-center">
+        <span class="fw-semibold text-white">
+            <i class="bi bi-wallet2 text-info me-2"></i>Receitas Vigentes em {{ ucfirst($currentMonth->translatedFormat('M/Y')) }}
+        </span>
+        <span class="text-info fw-semibold small">Total: R$ {{ number_format($totalIncome, 2, ',', '.') }}</span>
+    </div>
+
+    @if($incomes->isEmpty())
+        <div class="p-4 text-center text-secondary small">
+            Nenhuma receita cadastrada para este mês. Clique em <strong>Nova Receita / Extra</strong> para lançar seu salário ou ganhos avulsos.
+        </div>
+    @else
+        <div class="table-responsive">
+            <table class="table table-dark table-hover align-middle mb-0">
+                <thead class="table-active text-secondary small text-uppercase">
+                    <tr>
+                        <th class="ps-3">Dia Previsto</th>
+                        <th>Fonte de Renda</th>
+                        <th>Beneficiário</th>
+                        <th>Frequência</th>
+                        <th class="text-end">Valor</th>
+                        <th class="text-end pe-3">Ações</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach($incomes as $income)
+                        <tr>
+                            <td class="ps-3 text-secondary fw-semibold">
+                                Dia {{ str_pad($income->receipt_day, 2, '0', STR_PAD_LEFT) }}
+                            </td>
+                            <td>
+                                <div class="fw-medium text-white">{{ $income->title }}</div>
+                                @if($income->notes)
+                                    <small class="text-secondary">{{ $income->notes }}</small>
+                                @endif
+                            </td>
+                            <td>
+                                <span class="badge rounded-pill" style="background-color: {{ $income->owner_color }}; color: #fff;">
+                                    {{ $income->owner_name }}
+                                </span>
+                            </td>
+                            <td class="small text-secondary">
+                                @if($income->type === 'fixed')
+                                    <i class="bi bi-arrow-repeat text-info me-1"></i>Salário / Fixa
+                                @else
+                                    <i class="bi bi-stars text-warning me-1"></i>Extra / Esporádica
+                                @endif
+                            </td>
+                            <td class="text-end fw-semibold text-info">
+                                R$ {{ number_format($income->getAmountForScope($scope), 2, ',', '.') }}
+                            </td>
+                            <td class="text-end pe-3 text-nowrap">
+                                @if($income->type === 'fixed')
+                                    <!-- Botão Reajustar Salário a partir do mês visualizado -->
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-info"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#adjustIncomeModal-{{ $income->id }}"
+                                            title="Reajustar valor a partir de {{ $currentMonth->translatedFormat('M/Y') }}">
+                                        <i class="bi bi-graph-up-arrow"></i>
+                                    </button>
+                                @endif
+
+                                <!-- Botão Encerrar/Remover Receita -->
+                                <form action="{{ route('finance.incomes.destroy', $income) }}" method="POST" class="d-inline"
+                                      onsubmit="return confirm('{{ $income->type === 'fixed' ? 'Encerrar esta receita fixa a partir de ' . $currentMonth->translatedFormat('M/Y') . ' (mantendo meses anteriores)?' : 'Remover esta receita extra?' }}')">
+                                    @csrf
+                                    @method('DELETE')
+                                    <input type="hidden" name="stop_month" value="{{ $currentMonth->format('Y-m') }}">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Encerrar / Remover receita">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+
+                        @if($income->type === 'fixed')
+                            <!-- Modal para Reajustar Salário Fixo mantendo o histórico passado -->
+                            <div class="modal fade" id="adjustIncomeModal-{{ $income->id }}" tabindex="-1" aria-hidden="true">
+                                <div class="modal-dialog modal-dialog-centered modal-sm">
+                                    <div class="modal-content bg-dark border-secondary">
+                                        <form action="{{ route('finance.incomes.adjust', $income) }}" method="POST">
+                                            @csrf
+                                            @method('PUT')
+                                            <input type="hidden" name="effective_month" value="{{ $currentMonth->format('Y-m') }}">
+                                            <div class="modal-header border-secondary">
+                                                <h6 class="modal-title">Reajustar: {{ $income->title }}</h6>
+                                                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                                            </div>
+                                            <div class="modal-body">
+                                                <p class="small text-secondary">
+                                                    O novo valor valerá a partir de <strong>{{ ucfirst($currentMonth->translatedFormat('M/Y')) }}</strong>, preservando o histórico dos meses anteriores.
+                                                </p>
+                                                <div class="mb-2">
+                                                    <label class="form-label small">Novo valor líquido (R$)</label>
+                                                    <input type="number" step="0.01" name="amount"
+                                                           class="form-control @if(session('failed_income_id') == $income->id && $errors->adjustIncome->has('amount')) is-invalid @endif"
+                                                           value="{{ session('failed_income_id') == $income->id ? old('amount') : $income->amount }}"
+                                                           required>
+                                                    @if(session('failed_income_id') == $income->id)
+                                                        @error('amount', 'adjustIncome')
+                                                            <div class="invalid-feedback">{{ $message }}</div>
+                                                        @enderror
+                                                    @endif
+                                                </div>
+                                            </div>
+                                            <div class="modal-footer border-secondary">
+                                                <button type="submit" class="btn btn-info btn-sm w-100 fw-medium">Aplicar Reajuste</button>
+                                            </div>
+                                        </form>
+                                    </div>
+                                </div>
+                            </div>
+                        @endif
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    @endif
+</div>
+
 <!-- Modal: Nova Conta / Parcelamento -->
 <div class="modal fade" id="newExpenseModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -406,6 +545,103 @@
     </div>
 </div>
 
+<!-- Modal: Nova Receita / Ganho Extra -->
+<div class="modal fade" id="newIncomeModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content bg-dark border-secondary" x-data="{ incomeType: '{{ old('type', 'fixed') }}' }">
+            <form action="{{ route('finance.incomes.store') }}" method="POST">
+                @csrf
+                <div class="modal-header border-secondary">
+                    <h5 class="modal-title">Cadastrar Receita / Ganho Extra</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Descrição da Receita</label>
+                        <input type="text" name="title"
+                               class="form-control @error('title', 'createIncome') is-invalid @enderror"
+                               value="{{ old('title') }}"
+                               placeholder="Ex: Salário UFSC, 13º Salário, Freela, 99/Uber..." required>
+                        @error('title', 'createIncome')
+                            <div class="invalid-feedback">{{ $message }}</div>
+                        @enderror
+                    </div>
+
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label">Beneficiário</label>
+                            <select name="profile_id" class="form-select @error('profile_id', 'createIncome') is-invalid @enderror">
+                                @foreach($profiles as $p)
+                                    <option value="{{ $p->id }}" {{ old('profile_id', $activeProfile->id) == $p->id ? 'selected' : '' }}>{{ $p->name }}</option>
+                                @endforeach
+                                <option value="" {{ old('profile_id') === '' ? 'selected' : '' }}>Renda Conjunta (Casa)</option>
+                            </select>
+                            @error('profile_id', 'createIncome')
+                                <div class="invalid-feedback">{{ $message }}</div>
+                            @enderror
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Frequência</label>
+                            <select name="type" class="form-select @error('type', 'createIncome') is-invalid @enderror" x-model="incomeType">
+                                <option value="fixed">Salário / Fixa Mensal</option>
+                                <option value="one_off">Extra / Esporádica (Só neste mês)</option>
+                            </select>
+                            @error('type', 'createIncome')
+                                <div class="invalid-feedback">{{ $message }}</div>
+                            @enderror
+                        </div>
+                    </div>
+
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label">Valor Líquido (R$)</label>
+                            <input type="number" step="0.01" name="amount"
+                                   class="form-control @error('amount', 'createIncome') is-invalid @enderror"
+                                   value="{{ old('amount') }}"
+                                   placeholder="0,00" required>
+                            @error('amount', 'createIncome')
+                                <div class="invalid-feedback">{{ $message }}</div>
+                            @enderror
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Dia Previsto</label>
+                            <input type="number" name="receipt_day"
+                                   class="form-control @error('receipt_day', 'createIncome') is-invalid @enderror"
+                                   value="{{ old('receipt_day', 5) }}"
+                                   min="1" max="31" required>
+                            @error('receipt_day', 'createIncome')
+                                <div class="invalid-feedback">{{ $message }}</div>
+                            @enderror
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label" x-text="incomeType === 'fixed' ? 'Vigente a partir de' : 'Mês do Recebimento'"></label>
+                        <input type="date" name="start_date"
+                               class="form-control @error('start_date', 'createIncome') is-invalid @enderror"
+                               value="{{ old('start_date', $currentMonth->format('Y-m-01')) }}" required>
+                        @error('start_date', 'createIncome')
+                            <div class="invalid-feedback">{{ $message }}</div>
+                        @enderror
+                    </div>
+
+                    <div class="mb-2">
+                        <label class="form-label">Observações (Opcional)</label>
+                        <input type="text" name="notes"
+                               class="form-control"
+                               value="{{ old('notes') }}"
+                               placeholder="Ex: 1ª parcela do 13º, corrida fim de semana...">
+                    </div>
+                </div>
+                <div class="modal-footer border-secondary">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-info fw-medium">Salvar Receita</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 <!-- Script para reabrir automaticamente o modal que teve erro de validação -->
 <script>
     document.addEventListener('DOMContentLoaded', function () {
@@ -413,10 +649,21 @@
             new bootstrap.Modal(document.getElementById('newExpenseModal')).show();
         @endif
 
+        @if($errors->createIncome->any())
+            new bootstrap.Modal(document.getElementById('newIncomeModal')).show();
+        @endif
+
         @if($errors->editBill->any() && session('failed_bill_id'))
             const editModalEl = document.getElementById('editAmountModal-{{ session('failed_bill_id') }}');
             if (editModalEl) {
                 new bootstrap.Modal(editModalEl).show();
+            }
+        @endif
+
+        @if($errors->adjustIncome->any() && session('failed_income_id'))
+            const adjustModalEl = document.getElementById('adjustIncomeModal-{{ session('failed_income_id') }}');
+            if (adjustModalEl) {
+                new bootstrap.Modal(adjustModalEl).show();
             }
         @endif
     });

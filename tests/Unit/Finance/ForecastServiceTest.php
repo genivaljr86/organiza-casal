@@ -5,19 +5,21 @@ namespace Tests\Unit\Finance;
 use App\Core\Models\Profile;
 use App\Modules\Finance\Services\ExpenseService;
 use App\Modules\Finance\Services\ForecastService;
+use App\Modules\Finance\Services\IncomeService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
  * Testes unitários do serviço ForecastService (Simulador de Impacto Futuro).
- * Valida a projeção mensal de comprometimento real e simulado (incluindo a divisão
- * 50/50 de despesas da Casa) e a efetivação de simulações em despesas reais.
+ * Valida a projeção mensal de receitas, comprometimento real, cenários simulados
+ * e saldo livre projetado (incluindo a divisão 50/50 da Casa).
  */
 class ForecastServiceTest extends TestCase
 {
     use RefreshDatabase;
 
     private ExpenseService $expenseService;
+    private IncomeService $incomeService;
     private ForecastService $forecastService;
 
     /**
@@ -27,17 +29,28 @@ class ForecastServiceTest extends TestCase
     {
         parent::setUp();
         $this->expenseService = new ExpenseService();
-        $this->forecastService = new ForecastService($this->expenseService);
+        $this->incomeService = new IncomeService();
+        $this->forecastService = new ForecastService($this->expenseService, $this->incomeService);
     }
 
     /**
-     * Garante que a projeção mensal contabiliza 100% no escopo geral, mas aplica 50%
-     * nas despesas/simulações da Casa e exclui contas do parceiro no escopo individual.
+     * Garante que a projeção mensal contabiliza 100% no escopo geral, aplica 50%
+     * nas despesas/simulações da Casa no escopo individual e calcula o saldo livre corretamente.
      */
-    public function test_projects_real_and_simulated_expenses_with_50_percent_split_for_house(): void
+    public function test_projects_real_and_simulated_expenses_with_free_balance(): void
     {
         $genival = Profile::create(['name' => 'Genival', 'badge_color' => '#e50914']);
         $julia = Profile::create(['name' => 'Júlia', 'badge_color' => '#0d6efd']);
+
+        // Salário de Genival: R$ 3.000,00/mês
+        $this->incomeService->createIncome([
+            'profile_id' => $genival->id,
+            'title' => 'Salário Genival',
+            'type' => 'fixed',
+            'amount' => 3000.00,
+            'receipt_day' => 5,
+            'start_date' => now()->startOfMonth()->format('Y-m-d'),
+        ]);
 
         // Despesa fixa da Casa: R$ 1.000,00 (cota de R$ 500,00 para Genival)
         $this->expenseService->createExpense([
@@ -80,14 +93,19 @@ class ForecastServiceTest extends TestCase
         // Valida totais do mês atual no escopo geral ('all')
         $this->assertEquals(1300.00, $allProjection[0]['real_total']);
         $this->assertEquals(400.00, $allProjection[0]['simulated_total']);
+        $this->assertEquals(3000.00, $allProjection[0]['income_total']);
+        $this->assertEquals(1300.00, $allProjection[0]['free_balance']);
 
         // Valida totais do mês atual no escopo de Genival ('mine_and_house')
         $this->assertEquals(500.00, $genivalProjection[0]['real_total']);
         $this->assertEquals(200.00, $genivalProjection[0]['simulated_total']);
         $this->assertEquals(700.00, $genivalProjection[0]['combined_total']);
+        $this->assertEquals(3000.00, $genivalProjection[0]['income_total']);
+        $this->assertEquals(2300.00, $genivalProjection[0]['free_balance']);
 
         // Valida o 3º mês (índice 2): as 2 parcelas da simulação já foram quitadas
         $this->assertEquals(0.00, $genivalProjection[2]['simulated_total']);
+        $this->assertEquals(2500.00, $genivalProjection[2]['free_balance']);
     }
 
     /**
