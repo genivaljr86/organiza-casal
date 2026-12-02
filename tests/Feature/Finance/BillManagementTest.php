@@ -331,6 +331,18 @@ class BillManagementTest extends TestCase
         $response->assertSee('Confirmar valor variável: Energia Celesc');
     }
 
+    public function test_renders_session_feedback_as_floating_toast(): void
+    {
+        $response = $this->withSession([
+            'active_profile_id' => $this->genival->id,
+            'success' => 'Operação realizada com sucesso!',
+        ])->get(route('finance.bills.index'));
+
+        $response->assertStatus(200);
+        $response->assertSee('toast-container position-fixed bottom-0 end-0', false);
+        $response->assertSee('Operação realizada com sucesso!');
+    }
+
     /**
      * Verifica se excluir uma despesa remove o contrato e suas faturas em cascata.
      */
