@@ -10,11 +10,11 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * Testes de integração (Feature) do painel financeiro (DashboardController).
+ * Testes de integração (Feature) do painel financeiro (BillController).
  * Valida proteção de sessão, filtros de escopo ('all', 'mine_and_house', 'only_mine'),
  * normalização de inputs brasileiros, baixa de faturas, edição de valores e exclusão.
  */
-class DashboardTest extends TestCase
+class BillManagementTest extends TestCase
 {
     use RefreshDatabase;
 
@@ -39,7 +39,7 @@ class DashboardTest extends TestCase
      */
     public function test_redirects_to_profile_selection_when_no_active_profile_in_session(): void
     {
-        $response = $this->get(route('finance.dashboard'));
+        $response = $this->get(route('finance.bills.index'));
 
         $response->assertRedirect(route('profiles.index'));
     }
@@ -87,13 +87,13 @@ class DashboardTest extends TestCase
 
         // 1. Escopo 'all' (Todas da Casa): R$ 1.500,00 no total
         $resAll = $this->withSession(['active_profile_id' => $this->genival->id])
-            ->get(route('finance.dashboard', ['scope' => 'all']));
+            ->get(route('finance.bills.index', ['scope' => 'all']));
         $resAll->assertStatus(200);
         $resAll->assertViewHas('totalAmount', 1500.00);
 
         // 2. Escopo 'mine_and_house' (Minhas + Casa): R$ 500,00 (50% Casa) + R$ 200,00 = R$ 700,00
         $resMineAndHouse = $this->withSession(['active_profile_id' => $this->genival->id])
-            ->get(route('finance.dashboard', ['scope' => 'mine_and_house']));
+            ->get(route('finance.bills.index', ['scope' => 'mine_and_house']));
         $resMineAndHouse->assertStatus(200);
         $resMineAndHouse->assertViewHas('totalAmount', 700.00);
         $resMineAndHouse->assertSee('Aluguel Casa');
@@ -102,7 +102,7 @@ class DashboardTest extends TestCase
 
         // 3. Escopo 'only_mine' (Só Minhas): apenas R$ 200,00 de Genival
         $resOnlyMine = $this->withSession(['active_profile_id' => $this->genival->id])
-            ->get(route('finance.dashboard', ['scope' => 'only_mine']));
+            ->get(route('finance.bills.index', ['scope' => 'only_mine']));
         $resOnlyMine->assertStatus(200);
         $resOnlyMine->assertViewHas('totalAmount', 200.00);
         $resOnlyMine->assertDontSee('Aluguel Casa');
@@ -179,6 +179,156 @@ class DashboardTest extends TestCase
         $bill->refresh();
         $this->assertEquals('paid', $bill->status);
         $this->assertEquals($this->genival->id, $bill->paid_by_profile_id);
+    }
+
+    /**
+     * Valida a hierarquia de cores do título do mês na tela de Controle de Contas:
+     * 1. Vermelho ('text-danger') se houver qualquer conta atrasada (mesmo havendo conta vencendo em breve);
+     * 2. Amarelo ('text-warning') se não houver atrasadas, mas houver conta vencendo em breve;
+     * 3. Branco ('text-white') como estado padrão quando não há pendências urgentes.
+     */
+    public function test_applies_month_title_color_hierarchy_based_on_bill_urgency(): void
+    {
+        $currentMonth = now()->startOfMonth()->format('Y-m-d');
+
+        // 1. Estado padrão (sem atrasos nem vencimentos próximos): deve ser branco ('text-white')
+        $resDefault = $this->withSession(['active_profile_id' => $this->genival->id])
+            ->get(route('finance.bills.index'));
+        $resDefault->assertViewHas('monthTitleColorClass', 'text-white');
+
+        // 2. Adiciona conta vencendo em 2 dias: deve mudar para amarelo ('text-warning')
+        $dueSoonExpense = Expense::create([
+            'profile_id' => $this->genival->id,
+            'title' => 'Fatura Cartão',
+            'category' => 'Cartão de Crédito',
+            'type' => 'fixed',
+            'base_amount' => 300.00,
+            'due_day' => today()->addDays(2)->day,
+            'start_date' => $currentMonth,
+        ]);
+
+        Bill::create([
+            'expense_id' => $dueSoonExpense->id,
+            'due_date' => today()->addDays(2),
+            'amount' => 300.00,
+            'status' => 'pending',
+        ]);
+
+        $resDueSoon = $this->withSession(['active_profile_id' => $this->genival->id])
+            ->get(route('finance.bills.index'));
+        $resDueSoon->assertViewHas('monthTitleColorClass', 'text-warning');
+
+        // 3. Adiciona conta vencida ontem (coexistindo com a de vencimento próximo):
+        // Vermelho ('text-danger') deve prevalecer na hierarquia
+        $overdueExpense = Expense::create([
+            'profile_id' => $this->genival->id,
+            'title' => 'Condomínio Atrasado',
+            'category' => 'Moradia',
+            'type' => 'fixed',
+            'base_amount' => 450.00,
+            'due_day' => today()->subDay()->day,
+            'start_date' => $currentMonth,
+        ]);
+
+        Bill::create([
+            'expense_id' => $overdueExpense->id,
+            'due_date' => today()->subDay(),
+            'amount' => 450.00,
+            'status' => 'pending',
+        ]);
+
+        $resOverdue = $this->withSession(['active_profile_id' => $this->genival->id])
+            ->get(route('finance.bills.index'));
+        $resOverdue->assertViewHas('monthTitleColorClass', 'text-danger');
+    }
+
+    /**
+     * Garante que os botões de abertura dos modais de nova despesa e nova receita
+     * estão presentes nos cabeçalhos de suas respectivas tabelas.
+     */
+    public function test_renders_contextual_creation_buttons_on_table_headers(): void
+    {
+        $response = $this->withSession(['active_profile_id' => $this->genival->id])
+            ->get(route('finance.bills.index'));
+
+        $response->assertStatus(200);
+        $response->assertSee('data-bs-target="#newExpenseModal"', false);
+        $response->assertSee('data-bs-target="#newIncomeModal"', false);
+        $response->assertSee('Nova Conta / Parcelamento');
+        $response->assertSee('Nova Receita / Extra');
+    }
+
+    /**
+     * Valida que os indicadores de atenção no topo exibem as contagens e tooltips
+     * corretos para contas atrasadas, vencendo em breve e variáveis pendentes.
+     */
+    public function test_displays_accurate_attention_badge_counts_and_tooltips(): void
+    {
+        $currentMonth = now()->startOfMonth()->format('Y-m-d');
+
+        // 1. Cria 1 conta atrasada (vencida ontem)
+        $overdueExpense = Expense::create([
+            'profile_id' => $this->genival->id,
+            'title' => 'Condomínio Atrasado',
+            'category' => 'Moradia',
+            'type' => 'fixed',
+            'base_amount' => 450.00,
+            'due_day' => today()->subDay()->day,
+            'start_date' => $currentMonth,
+        ]);
+
+        Bill::create([
+            'expense_id' => $overdueExpense->id,
+            'due_date' => today()->subDay(),
+            'amount' => 450.00,
+            'status' => 'pending',
+        ]);
+
+        // 2. Cria 2 contas vencendo em breve (dentro dos próximos 3 dias)
+        foreach (['Internet Fibra', 'Seguro Auto'] as $index => $title) {
+            $dueSoonExpense = Expense::create([
+                'profile_id' => $this->genival->id,
+                'title' => $title,
+                'category' => 'Serviços',
+                'type' => 'fixed',
+                'base_amount' => 120.00,
+                'due_day' => today()->addDays($index + 1)->day,
+                'start_date' => $currentMonth,
+            ]);
+
+            Bill::create([
+                'expense_id' => $dueSoonExpense->id,
+                'due_date' => today()->addDays($index + 1),
+                'amount' => 120.00,
+                'status' => 'pending',
+            ]);
+        }
+
+        // 3. Cria 1 conta variável aguardando confirmação de valor ('needs_review')
+        $this->expenseService->createExpense([
+            'profile_id' => null,
+            'title' => 'Energia Celesc',
+            'category' => 'Moradia',
+            'type' => 'variable',
+            'base_amount' => 190.00,
+            'due_day' => 25,
+            'start_date' => $currentMonth,
+        ]);
+
+        $response = $this->withSession(['active_profile_id' => $this->genival->id])
+            ->get(route('finance.bills.index'));
+
+        $response->assertStatus(200);
+
+        // Valida as coleções enviadas para os badges indicadores
+        $response->assertViewHas('overdueBills', fn ($bills) => $bills->count() === 1);
+        $response->assertViewHas('dueSoonBills', fn ($bills) => $bills->count() === 2);
+        $response->assertViewHas('reviewBills', fn ($bills) => $bills->count() === 1);
+
+        // Valida os textos e tooltips renderizados no HTML
+        $response->assertSee('Atrasada(s): Condomínio Atrasado');
+        $response->assertSee('Vence em até 3 dias: Internet Fibra, Seguro Auto');
+        $response->assertSee('Confirmar valor variável: Energia Celesc');
     }
 
     /**

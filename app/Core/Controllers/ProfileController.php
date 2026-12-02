@@ -34,7 +34,7 @@ class ProfileController extends Controller
     {
         session(['active_profile_id' => $profile->id]);
 
-        return redirect()->route('finance.dashboard');
+        return redirect()->route('finance.bills.index');
     }
 
     /**

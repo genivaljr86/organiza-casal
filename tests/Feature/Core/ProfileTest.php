@@ -41,7 +41,7 @@ class ProfileTest extends TestCase
 
         $response = $this->post(route('profiles.select', $profile));
 
-        $response->assertRedirect(route('finance.dashboard'));
+        $response->assertRedirect(route('finance.bills.index'));
         $response->assertSessionHas('active_profile_id', $profile->id);
     }
 

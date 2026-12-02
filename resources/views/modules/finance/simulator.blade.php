@@ -4,12 +4,10 @@
 
 @section('content')
 <div x-data="simulatorApp({{ \Illuminate\Support\Js::from($projections) }})">
-    <!-- Cabeçalho e Filtro de Escopo -->
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
-        <div>
-            <h2 class="h4 mb-1 fw-semibold text-white">Simulador de Compras & Comprometimento</h2>
-            <p class="text-secondary small mb-0">Teste o impacto de novas parcelas nas receitas e no saldo livre dos próximos 12 meses.</p>
-        </div>
+    <!-- Cabeçalho Padrão com Título, Descrição e Filtro de Escopo -->
+    <x-page-header
+        title="Simulador de Compras & Comprometimento"
+        description="Teste o impacto de novas parcelas nas receitas e no saldo livre dos próximos 12 meses.">
 
         <div class="btn-group" role="group">
             <button type="button"
@@ -25,7 +23,7 @@
                 Minhas + Casa ({{ $activeProfile->name }})
             </button>
         </div>
-    </div>
+    </x-page-header>
 
     <div class="row g-4">
         <!-- Coluna Esquerda: Formulário de Simulação ao Vivo + Salvar Cenário -->

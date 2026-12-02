@@ -1,7 +1,7 @@
 <?php
 
 use App\Core\Controllers\ProfileController;
-use App\Modules\Finance\Controllers\DashboardController;
+use App\Modules\Finance\Controllers\BillController;
 use App\Modules\Finance\Controllers\SimulatorController;
 use App\Modules\Finance\Controllers\IncomeController;
 use Illuminate\Support\Facades\Route;
@@ -13,11 +13,12 @@ Route::put('/profiles/{profile}', [ProfileController::class, 'update'])->name('p
 
 // Módulo 1: Financeiro
 Route::prefix('financas')->name('finance.')->group(function () {
-    Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
-    Route::post('/expenses', [DashboardController::class, 'storeExpense'])->name('expenses.store');
-    Route::delete('/expenses/{expense}', [DashboardController::class, 'destroyExpense'])->name('expenses.destroy');
-    Route::post('/bills/{bill}/toggle-pay', [DashboardController::class, 'togglePay'])->name('bills.toggle-pay');
-    Route::put('/bills/{bill}/amount', [DashboardController::class, 'updateAmount'])->name('bills.update-amount');
+    // Controle de Contas e Receitas Mensais
+    Route::get('/contas', [BillController::class, 'index'])->name('bills.index');
+    Route::post('/despesas', [BillController::class, 'storeExpense'])->name('expenses.store');
+    Route::post('/faturas/{bill}/pagar', [BillController::class, 'togglePay'])->name('bills.toggle-pay');
+    Route::put('/faturas/{bill}/valor', [BillController::class, 'updateAmount'])->name('bills.update-amount');
+    Route::delete('/despesas/{expense}', [BillController::class, 'destroyExpense'])->name('expenses.destroy');
 
     // Simulador de Impacto Futuro
     Route::get('/simulador', [SimulatorController::class, 'index'])->name('simulator.index');
