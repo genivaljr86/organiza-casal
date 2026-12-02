@@ -107,7 +107,7 @@ class SimulatorController extends Controller
         $this->forecastService->promoteSimulationToReal($expense);
 
         return redirect()
-            ->route('finance.dashboard')
+            ->route('finance.bills.index')
             ->with('success', "'{$expense->title}' foi efetivada e já consta nas contas reais!");
     }
 

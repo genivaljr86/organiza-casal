@@ -108,7 +108,7 @@ class SimulatorTest extends TestCase
         $promoteResponse = $this->withSession(['active_profile_id' => $this->genival->id])
             ->post(route('finance.simulator.promote', $simToPromote));
 
-        $promoteResponse->assertRedirect(route('finance.dashboard'));
+        $promoteResponse->assertRedirect(route('finance.bills.index'));
         $simToPromote->refresh();
         $this->assertFalse($simToPromote->is_simulation);
 

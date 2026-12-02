@@ -46,14 +46,14 @@
 
 <nav class="navbar navbar-expand-lg navbar-custom sticky-top py-2">
     <div class="container">
-        <a class="navbar-brand fw-bold text-white d-flex align-items-center gap-2" href="{{ route('finance.dashboard') }}">
+        <a class="navbar-brand fw-bold text-white d-flex align-items-center gap-2" href="{{ route('finance.bills.index') }}">
             <i class="bi bi-house-heart-fill text-primary"></i>
             <span>OrganizaCasal</span>
         </a>
 
         <!-- Menu de Módulos (Escalável para futuros módulos!) -->
         <div class="d-flex align-items-center gap-2 me-auto ms-lg-4">
-            <a href="{{ route('finance.dashboard') }}" class="nav-module-link {{ request()->routeIs('finance.dashboard') ? 'active' : '' }}">
+            <a href="{{ route('finance.bills.index') }}" class="nav-module-link {{ request()->routeIs('finance.bills.index') ? 'active' : '' }}">
                 <i class="bi bi-wallet2 me-1"></i> Contas
             </a>
             {{-- Na Aula 5 ativaremos este link do Simulador --}}
@@ -78,7 +78,7 @@
 </nav>
 
 <main class="container py-4">
-    @if(session('success'))
+    {{-- @if(session('success'))
         <div class="alert alert-success alert-dismissible fade show" role="alert">
             <i class="bi bi-check-circle-fill me-2"></i>{{ session('success') }}
             <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
@@ -94,11 +94,49 @@
             </ul>
             <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
         </div>
-    @endif
+    @endif --}}
 
     @yield('content')
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+<!-- Container de Toasts Flutuantes (canto inferior direito, não desloca o layout) -->
+<div class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index: 1080;">
+    @if(session('success'))
+        <div class="toast align-items-center text-bg-dark border border-success shadow-lg js-auto-toast"
+             role="alert" aria-live="assertive" aria-atomic="true" data-bs-delay="4000">
+            <div class="d-flex">
+                <div class="toast-body d-flex align-items-center gap-2 text-success">
+                    <i class="bi bi-check-circle-fill fs-5"></i>
+                    <span class="text-white fw-medium">{{ session('success') }}</span>
+                </div>
+                <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Fechar"></button>
+            </div>
+        </div>
+    @endif
+
+    @if(session('error'))
+        <div class="toast align-items-center text-bg-dark border border-danger shadow-lg js-auto-toast"
+             role="alert" aria-live="assertive" aria-atomic="true" data-bs-delay="5000">
+            <div class="d-flex">
+                <div class="toast-body d-flex align-items-center gap-2 text-danger">
+                    <i class="bi bi-exclamation-triangle-fill fs-5"></i>
+                    <span class="text-white fw-medium">{{ session('error') }}</span>
+                </div>
+                <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Fechar"></button>
+            </div>
+        </div>
+    @endif
+</div>
+
+<script>
+    // Inicializa automaticamente qualquer toast flutuante renderizado na sessão
+    document.addEventListener('DOMContentLoaded', function () {
+        document.querySelectorAll('.js-auto-toast').forEach(toastEl => {
+            new bootstrap.Toast(toastEl).show();
+        });
+    });
+</script>
 </body>
 </html>

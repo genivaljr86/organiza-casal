@@ -16,11 +16,11 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\View\View;
 
 /**
- * Controlador principal do módulo financeiro.
- * Gerencia a visualização mensal das contas e receitas, cálculo de saldo livre,
+ * Controlador da tela de Controle de Contas e Receitas mensais.
+ * Gerencia a visualização mensal das faturas e fontes de renda, cálculo de saldo livre,
  * criação de novas despesas, alternância de pagamento, edição de valores e exclusão.
  */
-class DashboardController extends Controller
+class BillController extends Controller
 {
     public function __construct(
         protected ExpenseService $expenseService,
@@ -28,8 +28,8 @@ class DashboardController extends Controller
     ) {}
 
     /**
-     * Exibe o painel mensal com filtros de período e escopo do casal,
-     * cards de receitas, despesas e saldo livre, além de alertas de vencimento.
+     * Exibe o painel mensal de Controle de Contas com filtro de escopo do casal,
+     * navegação de mês/ano, indicadores de alertas e cards de resumo financeiro.
      */
     public function index(Request $request): View|RedirectResponse
     {
@@ -82,14 +82,22 @@ class DashboardController extends Controller
         $totalIncome = round((float) $incomes->sum(fn (Income $inc) => $inc->getAmountForScope($scope)), 2);
         $freeBalance = round((float) ($totalIncome - $totalAmount), 2);
 
-        // Separa faturas que exigem atenção imediata nos banners de alerta
+        // Separa faturas que exigem atenção imediata para os indicadores compactos
         $overdueBills = $bills->filter(fn (Bill $b) => $b->is_overdue);
         $dueSoonBills = $bills->filter(fn (Bill $b) => $b->is_due_soon);
         $reviewBills = $bills->where('status', 'needs_review');
 
+        // Define a cor do título do mês seguindo a hierarquia:
+        // 1º Vermelho (atrasadas) -> 2º Amarelo (vencendo em breve) -> 3º Branco (padrão)
+        $monthTitleColorClass = match (true) {
+            $overdueBills->isNotEmpty() => 'text-danger',
+            $dueSoonBills->isNotEmpty() => 'text-warning',
+            default => 'text-white',
+        };
+
         $profiles = Profile::orderBy('id')->get();
 
-        return view('modules.finance.dashboard', compact(
+        return view('modules.finance.bills', compact(
             'activeProfile',
             'profiles',
             'currentMonth',
@@ -103,7 +111,8 @@ class DashboardController extends Controller
             'freeBalance',
             'overdueBills',
             'dueSoonBills',
-            'reviewBills'
+            'reviewBills',
+            'monthTitleColorClass'
         ));
     }
 

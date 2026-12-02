@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Gestão de Contas - OrganizaCasal')
+@section('title', 'Controle de Contas - OrganizaCasal')
 
 @section('content')
 @php
@@ -8,71 +8,152 @@
     $nextMonth = $currentMonth->copy()->addMonth()->format('Y-m');
 @endphp
 
-<!-- Cabeçalho: Navegação de Mês + Botões de Lançamento (Receita e Despesa) -->
+<!-- 1. Cabeçalho Padrão com Título, Descrição e Filtro do Casal à direita -->
+<x-page-header
+    title="Controle de Contas"
+    description="Acompanhe os vencimentos, receitas e o saldo livre mensal do casal.">
+
+    <div class="btn-group" role="group" aria-label="Filtro de escopo do casal">
+        <a href="{{ route('finance.bills.index', ['month' => $currentMonth->format('Y-m'), 'scope' => 'all']) }}"
+           class="btn btn-sm {{ $scope === 'all' ? 'btn-light fw-semibold' : 'btn-outline-secondary' }}">
+            Todas da Casa
+        </a>
+        <a href="{{ route('finance.bills.index', ['month' => $currentMonth->format('Y-m'), 'scope' => 'mine_and_house']) }}"
+           class="btn btn-sm {{ $scope === 'mine_and_house' ? 'btn-light fw-semibold' : 'btn-outline-secondary' }}">
+            Minhas + Casa
+        </a>
+        <a href="{{ route('finance.bills.index', ['month' => $currentMonth->format('Y-m'), 'scope' => 'only_mine']) }}"
+           class="btn btn-sm {{ $scope === 'only_mine' ? 'btn-light fw-semibold' : 'btn-outline-secondary' }}">
+            Só Minhas ({{ $activeProfile->name }})
+        </a>
+    </div>
+</x-page-header>
+
+<!-- 2. Sub-barra: Navegação de Mês/Ano à esquerda + Indicadores de Atenção em destaque à direita -->
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <!-- Seletor de Mês e Ano (cor dinâmica: vermelho = atrasadas, amarelo = logo, branco = padrão) -->
     <div class="d-flex align-items-center gap-2">
-        <a href="{{ route('finance.dashboard', ['month' => $prevMonth, 'scope' => $scope]) }}" class="btn btn-outline-secondary">
+        <a href="{{ route('finance.bills.index', ['month' => $prevMonth, 'scope' => $scope]) }}"
+           class="btn btn-sm btn-outline-secondary" title="Mês anterior">
             <i class="bi bi-chevron-left"></i>
         </a>
-        <h2 class="h4 mb-0 px-3 fw-semibold" style="min-width: 190px; text-align: center;">
+        <span class="fs-5 fw-semibold {{ $monthTitleColorClass }} px-2 text-center" style="min-width: 175px;">
             {{ ucfirst($currentMonth->translatedFormat('F \d\e Y')) }}
-        </h2>
-        <a href="{{ route('finance.dashboard', ['month' => $nextMonth, 'scope' => $scope]) }}" class="btn btn-outline-secondary">
+        </span>
+        <a href="{{ route('finance.bills.index', ['month' => $nextMonth, 'scope' => $scope]) }}"
+           class="btn btn-sm btn-outline-secondary" title="Próximo mês">
             <i class="bi bi-chevron-right"></i>
         </a>
         @if(!$currentMonth->isCurrentMonth())
-            <a href="{{ route('finance.dashboard', ['scope' => $scope]) }}" class="btn btn-sm btn-link text-decoration-none">
+            <a href="{{ route('finance.bills.index', ['scope' => $scope]) }}" class="btn btn-sm btn-link text-decoration-none">
                 Hoje
             </a>
         @endif
     </div>
 
-    <div class="d-flex flex-wrap gap-2">
-        <button type="button" class="btn btn-outline-info fw-medium" data-bs-toggle="modal" data-bs-target="#newIncomeModal">
-            <i class="bi bi-cash-coin me-1"></i> Nova Receita / Extra
-        </button>
-        <button type="button" class="btn btn-primary fw-medium" data-bs-toggle="modal" data-bs-target="#newExpenseModal">
-            <i class="bi bi-plus-lg me-1"></i> Nova Conta / Parcelamento
-        </button>
-    </div>
+    <!-- Indicadores de Atenção com Painel Flutuante Interativo -->
+    @if($overdueBills->isNotEmpty() || $dueSoonBills->isNotEmpty() || $reviewBills->isNotEmpty())
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            @if($overdueBills->isNotEmpty())
+                <div class="position-relative" x-data="{ open: false }" @mouseenter="open = true" @mouseleave="open = false">
+                    <button type="button"
+                            @click="open = !open"
+                            class="badge rounded-pill bg-danger-subtle text-danger border border-danger-subtle px-3 py-2 d-inline-flex align-items-center gap-2 fs-6"
+                            title="Atrasada(s): {{ $overdueBills->pluck('expense.title')->join(', ') }}">
+                        <i class="bi bi-exclamation-octagon-fill"></i>
+                        <span class="fw-semibold">{{ $overdueBills->count() }}</span>
+                        <span class="small fw-normal d-none d-sm-inline">atrasada(s)</span>
+                    </button>
+
+                    <!-- Card Flutuante de Contas Atrasadas -->
+                    <div x-show="open"
+                         x-transition.opacity.duration.150ms
+                         x-cloak
+                         class="position-absolute end-0 mt-2 p-3 rounded-3 bg-dark border border-danger shadow-lg"
+                         style="min-width: 270px; z-index: 1050;">
+                        <div class="small fw-semibold text-danger text-uppercase mb-2">
+                            <i class="bi bi-exclamation-octagon-fill me-1"></i>Contas Atrasadas
+                        </div>
+                        <ul class="list-unstyled mb-0 d-flex flex-column gap-1 small">
+                            @foreach($overdueBills as $item)
+                                <li class="d-flex justify-content-between align-items-center text-light">
+                                    <span>{{ $item->expense->title }} ({{ $item->due_date->format('d/m') }})</span>
+                                    <span class="fw-semibold text-danger">R$ {{ number_format($item->getAmountForScope($scope), 2, ',', '.') }}</span>
+                                </li>
+                            @endforeach
+                        </ul>
+                    </div>
+                </div>
+            @endif
+
+            @if($dueSoonBills->isNotEmpty())
+                <div class="position-relative" x-data="{ open: false }" @mouseenter="open = true" @mouseleave="open = false">
+                    <button type="button"
+                            @click="open = !open"
+                            class="badge rounded-pill bg-warning-subtle text-warning border border-warning-subtle px-3 py-2 d-inline-flex align-items-center gap-2 fs-6"
+                            title="Vence em até 3 dias: {{ $dueSoonBills->pluck('expense.title')->join(', ') }}">
+                        <i class="bi bi-clock-history"></i>
+                        <span class="fw-semibold">{{ $dueSoonBills->count() }}</span>
+                        <span class="small fw-normal d-none d-sm-inline">vencendo</span>
+                    </button>
+
+                    <!-- Card Flutuante de Contas Vencendo em Breve -->
+                    <div x-show="open"
+                         x-transition.opacity.duration.150ms
+                         x-cloak
+                         class="position-absolute end-0 mt-2 p-3 rounded-3 bg-dark border border-warning shadow-lg"
+                         style="min-width: 270px; z-index: 1050;">
+                        <div class="small fw-semibold text-warning text-uppercase mb-2">
+                            <i class="bi bi-clock-history me-1"></i>Vence em até 3 dias
+                        </div>
+                        <ul class="list-unstyled mb-0 d-flex flex-column gap-1 small">
+                            @foreach($dueSoonBills as $item)
+                                <li class="d-flex justify-content-between align-items-center text-light">
+                                    <span>{{ $item->expense->title }} ({{ $item->due_date->format('d/m') }})</span>
+                                    <span class="fw-semibold text-warning">R$ {{ number_format($item->getAmountForScope($scope), 2, ',', '.') }}</span>
+                                </li>
+                            @endforeach
+                        </ul>
+                    </div>
+                </div>
+            @endif
+
+            @if($reviewBills->isNotEmpty())
+                <div class="position-relative" x-data="{ open: false }" @mouseenter="open = true" @mouseleave="open = false">
+                    <button type="button"
+                            @click="open = !open"
+                            class="badge rounded-pill bg-info-subtle text-info border border-info-subtle px-3 py-2 d-inline-flex align-items-center gap-2 fs-6"
+                            title="Confirmar valor variável: {{ $reviewBills->pluck('expense.title')->join(', ') }}">
+                        <i class="bi bi-pencil-square"></i>
+                        <span class="fw-semibold">{{ $reviewBills->count() }}</span>
+                        <span class="small fw-normal d-none d-sm-inline">variável(is)</span>
+                    </button>
+
+                    <!-- Card Flutuante de Contas Variáveis Pendentes -->
+                    <div x-show="open"
+                         x-transition.opacity.duration.150ms
+                         x-cloak
+                         class="position-absolute end-0 mt-2 p-3 rounded-3 bg-dark border border-info shadow-lg"
+                         style="min-width: 270px; z-index: 1050;">
+                        <div class="small fw-semibold text-info text-uppercase mb-2">
+                            <i class="bi bi-pencil-square me-1"></i>Confirmar Valor Variável
+                        </div>
+                        <ul class="list-unstyled mb-0 d-flex flex-column gap-1 small">
+                            @foreach($reviewBills as $item)
+                                <li class="d-flex justify-content-between align-items-center text-light">
+                                    <span>{{ $item->expense->title }} ({{ $item->due_date->format('d/m') }})</span>
+                                    <span class="fw-semibold text-info">R$ {{ number_format($item->getAmountForScope($scope), 2, ',', '.') }}</span>
+                                </li>
+                            @endforeach
+                        </ul>
+                    </div>
+                </div>
+            @endif
+        </div>
+    @endif
 </div>
 
-<!-- Faixa de Alertas Inteligentes -->
-@if($overdueBills->isNotEmpty() || $reviewBills->isNotEmpty() || $dueSoonBills->isNotEmpty())
-    <div class="d-flex flex-column gap-2 mb-4">
-        @if($overdueBills->isNotEmpty())
-            <div class="alert alert-danger d-flex align-items-center mb-0 py-2">
-                <i class="bi bi-exclamation-octagon-fill fs-5 me-3"></i>
-                <div>
-                    <strong>Atenção!</strong> Vocês têm <strong>{{ $overdueBills->count() }} conta(s) atrasada(s)</strong> neste mês:
-                    {{ $overdueBills->pluck('expense.title')->join(', ') }}.
-                </div>
-            </div>
-        @endif
-
-        @if($reviewBills->isNotEmpty())
-            <div class="alert alert-info d-flex align-items-center mb-0 py-2">
-                <i class="bi bi-pencil-square fs-5 me-3"></i>
-                <div>
-                    <strong>Valor Variável Pendente:</strong> Atualize o valor real da fatura de
-                    <strong>{{ $reviewBills->pluck('expense.title')->join(', ') }}</strong> antes de pagar.
-                </div>
-            </div>
-        @endif
-
-        @if($dueSoonBills->isNotEmpty())
-            <div class="alert alert-warning d-flex align-items-center mb-0 py-2">
-                <i class="bi bi-clock-history fs-5 me-3"></i>
-                <div>
-                    <strong>Vencendo em breve (próximos 3 dias):</strong>
-                    {{ $dueSoonBills->pluck('expense.title')->join(', ') }}.
-                </div>
-            </div>
-        @endif
-    </div>
-@endif
-
-<!-- Cards de Resumo Financeiro: Receitas, Contas, Status de Pagamento e Saldo Livre -->
+<!-- 3. Cards de Resumo Financeiro -->
 <div class="row g-3 mb-4">
     <div class="col-6 col-xl-3">
         <div class="card-dark p-3 h-100">
@@ -106,28 +187,23 @@
     </div>
 </div>
 
-<!-- Barra de Filtros do Casal -->
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-    <div class="btn-group" role="group">
-        <a href="{{ route('finance.dashboard', ['month' => $currentMonth->format('Y-m'), 'scope' => 'all']) }}"
-           class="btn btn-sm {{ $scope === 'all' ? 'btn-light fw-semibold' : 'btn-outline-secondary' }}">
-            Todas da Casa
-        </a>
-        <a href="{{ route('finance.dashboard', ['month' => $currentMonth->format('Y-m'), 'scope' => 'mine_and_house']) }}"
-           class="btn btn-sm {{ $scope === 'mine_and_house' ? 'btn-light fw-semibold' : 'btn-outline-secondary' }}">
-            Minhas + Casa
-        </a>
-        <a href="{{ route('finance.dashboard', ['month' => $currentMonth->format('Y-m'), 'scope' => 'only_mine']) }}"
-           class="btn btn-sm {{ $scope === 'only_mine' ? 'btn-light fw-semibold' : 'btn-outline-secondary' }}">
-            Só Minhas ({{ $activeProfile->name }})
-        </a>
+<!-- 4. Tabela Principal de Contas -->
+<div class="card-dark overflow-hidden mb-4">
+    <div class="p-3 border-bottom border-secondary d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div class="d-flex align-items-center gap-2">
+            <span class="fw-semibold text-white">
+                <i class="bi bi-receipt text-primary me-2"></i>Contas & Parcelamentos
+            </span>
+            <span class="badge bg-secondary-subtle text-secondary border border-secondary">
+                {{ $bills->count() }}
+            </span>
+        </div>
+
+        <button type="button" class="btn btn-sm btn-primary fw-medium" data-bs-toggle="modal" data-bs-target="#newExpenseModal">
+            <i class="bi bi-plus-lg me-1"></i> Nova Conta / Parcelamento
+        </button>
     </div>
 
-    <span class="text-secondary small">{{ $bills->count() }} conta(s) · {{ $incomes->count() }} receita(s)</span>
-</div>
-
-<!-- Tabela Principal de Contas -->
-<div class="card-dark overflow-hidden mb-4">
     @if($bills->isEmpty())
         <div class="p-5 text-center text-secondary">
             <i class="bi bi-inbox fs-1 d-block mb-2"></i>
@@ -307,13 +383,19 @@
     @endif
 </div>
 
-<!-- Seção de Fontes de Receita do Mês (Salários Fixos + Extras Esporádicos) -->
+<!-- 5. Seção de Fontes de Receita do Mês -->
 <div class="card-dark overflow-hidden">
-    <div class="p-3 border-bottom border-secondary d-flex justify-content-between align-items-center">
-        <span class="fw-semibold text-white">
-            <i class="bi bi-wallet2 text-info me-2"></i>Receitas Vigentes em {{ ucfirst($currentMonth->translatedFormat('M/Y')) }}
-        </span>
-        <span class="text-info fw-semibold small">Total: R$ {{ number_format($totalIncome, 2, ',', '.') }}</span>
+    <div class="p-3 border-bottom border-secondary d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div class="d-flex align-items-center gap-3">
+            <span class="fw-semibold text-white">
+                <i class="bi bi-wallet2 text-info me-2"></i>Receitas Vigentes em {{ ucfirst($currentMonth->translatedFormat('M/Y')) }}
+            </span>
+            <span class="text-info fw-semibold small">Total: R$ {{ number_format($totalIncome, 2, ',', '.') }}</span>
+        </div>
+
+        <button type="button" class="btn btn-sm btn-outline-info fw-medium" data-bs-toggle="modal" data-bs-target="#newIncomeModal">
+            <i class="bi bi-cash-coin me-1"></i> Nova Receita / Extra
+        </button>
     </div>
 
     @if($incomes->isEmpty())
@@ -362,7 +444,6 @@
                             </td>
                             <td class="text-end pe-3 text-nowrap">
                                 @if($income->type === 'fixed')
-                                    <!-- Botão Reajustar Salário a partir do mês visualizado -->
                                     <button type="button"
                                             class="btn btn-sm btn-outline-info"
                                             data-bs-toggle="modal"
@@ -372,7 +453,6 @@
                                     </button>
                                 @endif
 
-                                <!-- Botão Encerrar/Remover Receita -->
                                 <form action="{{ route('finance.incomes.destroy', $income) }}" method="POST" class="d-inline"
                                       onsubmit="return confirm('{{ $income->type === 'fixed' ? 'Encerrar esta receita fixa a partir de ' . $currentMonth->translatedFormat('M/Y') . ' (mantendo meses anteriores)?' : 'Remover esta receita extra?' }}')">
                                     @csrf
@@ -386,7 +466,6 @@
                         </tr>
 
                         @if($income->type === 'fixed')
-                            <!-- Modal para Reajustar Salário Fixo mantendo o histórico passado -->
                             <div class="modal fade" id="adjustIncomeModal-{{ $income->id }}" tabindex="-1" aria-hidden="true">
                                 <div class="modal-dialog modal-dialog-centered modal-sm">
                                     <div class="modal-content bg-dark border-secondary">
@@ -642,9 +721,14 @@
     </div>
 </div>
 
-<!-- Script para reabrir automaticamente o modal que teve erro de validação -->
+<!-- Scripts de inicialização de Tooltips e reabertura de Modais com erro -->
 <script>
     document.addEventListener('DOMContentLoaded', function () {
+        // Ativa tooltips do Bootstrap nos ícones indicadores de status
+        document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => {
+            new bootstrap.Tooltip(el);
+        });
+
         @if($errors->createExpense->any())
             new bootstrap.Modal(document.getElementById('newExpenseModal')).show();
         @endif
