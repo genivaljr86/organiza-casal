@@ -142,11 +142,10 @@
                     <div x-show="expandedId === sub.id" x-cloak class="mt-2 ps-4">
                         <div x-show="editingId !== sub.id">
                             <p x-show="sub.description"
-                               class="small text-light mb-0"
-                               style="white-space: pre-line;"
-                               x-text="sub.description"></p>
+                            class="small text-light mb-0"
+                            x-html="linkifyText(sub.description)"></p>
                             <p x-show="!sub.description"
-                               class="small text-secondary fst-italic mb-0">
+                            class="small text-secondary fst-italic mb-0">
                                 Sem detalhes adicionais. Clique no lápis para adicionar.
                             </p>
                         </div>
