@@ -51,14 +51,16 @@
             <span>OrganizaCasal</span>
         </a>
 
-        <!-- Menu de Módulos (Escalável para futuros módulos!) -->
+       <!-- Menu de Módulos (Escalável para futuros módulos!) -->
         <div class="d-flex align-items-center gap-2 me-auto ms-lg-4">
             <a href="{{ route('finance.bills.index') }}" class="nav-module-link {{ request()->routeIs('finance.bills.index') ? 'active' : '' }}">
                 <i class="bi bi-wallet2 me-1"></i> Contas
             </a>
-            {{-- Na Aula 5 ativaremos este link do Simulador --}}
             <a href="{{ route('finance.simulator.index') }}" class="nav-module-link {{ request()->routeIs('finance.simulator.*') ? 'active' : '' }}">
                 <i class="bi bi-calculator me-1"></i> Simulador
+            </a>
+            <a href="{{ route('planning.index') }}" class="nav-module-link {{ request()->routeIs('planning.*') ? 'active' : '' }}">
+                <i class="bi bi-kanban me-1"></i> Planejamento
             </a>
         </div>
 

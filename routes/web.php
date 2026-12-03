@@ -4,6 +4,7 @@ use App\Core\Controllers\ProfileController;
 use App\Modules\Finance\Controllers\BillController;
 use App\Modules\Finance\Controllers\SimulatorController;
 use App\Modules\Finance\Controllers\IncomeController;
+use App\Modules\Planning\Controllers\PlanningController;
 use Illuminate\Support\Facades\Route;
 
 // Core: Seleção e gestão de perfis
@@ -30,4 +31,27 @@ Route::prefix('financas')->name('finance.')->group(function () {
     Route::post('/receitas', [IncomeController::class, 'store'])->name('incomes.store');
     Route::put('/receitas/{income}/reajustar', [IncomeController::class, 'adjust'])->name('incomes.adjust');
     Route::delete('/receitas/{income}', [IncomeController::class, 'destroy'])->name('incomes.destroy');
+});
+
+// Módulo de Planejamento de Tarefas (Múltiplos Quadros Kanban)
+Route::prefix('planejamento')->name('planning.')->group(function () {
+    Route::get('/{board?}', [PlanningController::class, 'index'])->name('index');
+
+    // Quadros Kanban
+    Route::post('/quadros', [PlanningController::class, 'storeBoard'])->name('boards.store');
+    Route::put('/quadros/{board}', [PlanningController::class, 'updateBoard'])->name('boards.update');
+    Route::post('/quadros/{board}/arquivar', [PlanningController::class, 'toggleArchiveBoard'])->name('boards.archive');
+    Route::delete('/quadros/{board}', [PlanningController::class, 'destroyBoard'])->name('boards.destroy');
+
+    // Tarefas do Quadro
+    Route::post('/quadros/{board}/tarefas', [PlanningController::class, 'storeTask'])->name('tasks.store');
+    Route::put('/tarefas/{task}', [PlanningController::class, 'updateTask'])->name('tasks.update');
+    Route::post('/tarefas/{task}/mover', [PlanningController::class, 'moveTask'])->name('tasks.move');
+    Route::delete('/tarefas/{task}', [PlanningController::class, 'destroyTask'])->name('tasks.destroy');
+
+    // Subtarefas (Checklist Expansível)
+    Route::post('/tarefas/{task}/subtarefas', [PlanningController::class, 'storeSubtask'])->name('subtasks.store');
+    Route::put('/subtarefas/{subtask}', [PlanningController::class, 'updateSubtask'])->name('subtasks.update');
+    Route::post('/subtarefas/{subtask}/alternar', [PlanningController::class, 'toggleSubtask'])->name('subtasks.toggle');
+    Route::delete('/subtarefas/{subtask}', [PlanningController::class, 'destroySubtask'])->name('subtasks.destroy');
 });
