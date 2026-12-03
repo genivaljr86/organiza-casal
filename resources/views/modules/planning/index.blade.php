@@ -289,8 +289,9 @@
                                             </div>
 
                                             <?php if ($subTotal > 0): ?>
-                                                <span class="badge {{ $subDone === $subTotal ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary' }}"
-                                                      style="font-size: 0.72rem;">
+                                                <span id="task-subtask-badge-{{ $task->id }}"
+                                                    class="badge {{ $subDone === $subTotal ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary' }} {{ $subTotal === 0 ? 'd-none' : '' }}"
+                                                    style="font-size: 0.72rem;">
                                                     <i class="bi bi-check2-square me-1"></i>{{ $subDone }}/{{ $subTotal }}
                                                 </span>
                                             <?php endif; ?>

@@ -1,3 +1,29 @@
+{{--
+    Modal de Detalhes e Edição da Tarefa + Checklist Reativo de Subtarefas
+    Props esperadas:
+      - $task: instância de Task com relação 'subtasks' carregada
+      - $profiles: coleção de perfis do casal para atribuição de responsável
+--}}
+@php
+    // Serializa as subtarefas iniciais para hidratação direta no estado do Alpine.js
+    $initialSubtasks = $task->subtasks->map(fn ($s) => [
+        'id' => $s->id,
+        'title' => $s->title,
+        'description' => $s->description,
+        'is_completed' => (bool) $s->is_completed,
+        'update_url' => route('planning.subtasks.update', $s),
+        'toggle_url' => route('planning.subtasks.toggle', $s),
+        'destroy_url' => route('planning.subtasks.destroy', $s),
+    ])->values();
+
+    $checklistConfig = [
+        'subtasks' => $initialSubtasks,
+        'taskId' => $task->id,
+        'storeUrl' => route('planning.subtasks.store', $task),
+        'csrf' => csrf_token(),
+    ];
+@endphp
+
 <x-modal id="taskDetailModal-{{ $task->id }}" size="modal-lg" :scrollable="true">
     <x-slot:header>
         <div class="d-flex align-items-center gap-2">
@@ -8,7 +34,7 @@
         </div>
     </x-slot:header>
 
-    <!-- Formulário de Edição dos Dados Principais da Tarefa -->
+    {{-- Formulário de Edição dos Dados Principais da Tarefa --}}
     <form action="{{ route('planning.tasks.update', $task) }}" method="POST" class="mb-4 pb-4 border-bottom border-secondary">
         @csrf
         @method('PUT')
@@ -52,117 +78,149 @@
         </button>
     </form>
 
-    <!-- Checklist de Subtarefas -->
-    <div>
-        <div class="d-flex justify-content-between align-items-center mb-3">
+    {{-- Checklist de Subtarefas (Estilo Google Keep + Reativo sem Reload) --}}
+    <div x-data='taskSubtaskChecklist(@json($checklistConfig))'>
+        <div class="d-flex justify-content-between align-items-center mb-2">
             <h6 class="text-white fw-semibold mb-0">
                 <i class="bi bi-check2-square text-info me-2"></i>Checklist de Subtarefas
-                <span class="text-secondary fw-normal small ms-1">
-                    ({{ $task->subtasks->where('is_completed', true)->count() }}/{{ $task->subtasks->count() }})
-                </span>
+                <span class="text-secondary fw-normal small ms-1" x-text="`(${completedCount}/${subtasks.length})`"></span>
             </h6>
         </div>
 
-        <?php if ($task->subtasks->isNotEmpty()): ?>
-            <div class="d-flex flex-column gap-2 mb-3">
-                <?php foreach ($task->subtasks as $subtask): ?>
-                    <div class="p-2 rounded-3 border border-secondary bg-black bg-opacity-25"
-                         x-data="{ expanded: false, editing: false }">
-                        <div class="d-flex align-items-center justify-content-between gap-2">
-                            <div class="d-flex align-items-center gap-2 flex-grow-1">
-                                <form action="{{ route('planning.subtasks.toggle', $subtask) }}" method="POST" class="m-0">
-                                    @csrf
-                                    <input type="checkbox"
-                                           class="form-check-input mt-0"
-                                           onchange="this.form.submit()"
-                                           {{ $subtask->is_completed ? 'checked' : '' }}>
-                                </form>
+        {{-- Lista de Subtarefas Existentes --}}
+        <div class="d-flex flex-column">
+            <template x-for="sub in subtasks" :key="sub.id">
+                <div class="py-2 px-2 rounded-2 border-bottom border-secondary border-opacity-25">
+                    <div class="d-flex align-items-center justify-content-between gap-2">
+                        {{-- Checkbox + Título alinhados verticalmente --}}
+                        <div class="d-flex align-items-center gap-2 flex-grow-1 min-w-0">
+                            <input type="checkbox"
+                                   class="form-check-input m-0 flex-shrink-0"
+                                   style="cursor: pointer;"
+                                   :checked="sub.is_completed"
+                                   x-on:change="toggleSubtask(sub)">
 
-                                <button type="button"
-                                        x-on:click="expanded = !expanded"
-                                        class="btn btn-link p-0 text-start text-decoration-none flex-grow-1 {{ $subtask->is_completed ? 'text-secondary text-decoration-line-through' : 'text-white fw-medium' }}">
-                                    <span>{{ $subtask->title }}</span>
-                                    <?php if ($subtask->description): ?>
-                                        <i class="bi bi-text-paragraph text-info ms-1 small" title="Possui descrição detalhada"></i>
-                                    <?php endif; ?>
-                                </button>
-                            </div>
-
-                            <div class="d-flex align-items-center gap-1 text-nowrap">
-                                <button type="button"
-                                        x-on:click="expanded = !expanded"
-                                        class="btn btn-sm btn-outline-secondary py-0 px-2"
-                                        title="Ver ou ocultar descrição">
-                                    <i class="bi" x-bind:class="expanded ? 'bi-chevron-up' : 'bi-chevron-down'"></i>
-                                </button>
-
-                                <button type="button"
-                                        x-on:click="editing = !editing; expanded = true"
-                                        class="btn btn-sm btn-outline-secondary py-0 px-2"
-                                        title="Editar subtarefa">
-                                    <i class="bi bi-pencil"></i>
-                                </button>
-
-                                <form action="{{ route('planning.subtasks.destroy', $subtask) }}" method="POST" class="d-inline"
-                                      onsubmit="return confirm('Remover este item do checklist?')">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2" title="Excluir subtarefa">
-                                        <i class="bi bi-trash"></i>
-                                    </button>
-                                </form>
-                            </div>
+                            <button type="button"
+                                    x-on:click="toggleExpand(sub.id)"
+                                    class="btn btn-link p-0 border-0 text-start text-decoration-none d-inline-flex align-items-center gap-2 flex-grow-1 min-w-0"
+                                    style="line-height: 1.35;"
+                                    :class="sub.is_completed ? 'text-secondary text-decoration-line-through' : 'text-white'">
+                                <span class="text-truncate" x-text="sub.title"></span>
+                                <i x-show="sub.description"
+                                   class="bi bi-text-paragraph text-info small flex-shrink-0"
+                                   title="Possui descrição detalhada"></i>
+                            </button>
                         </div>
 
-                        <div x-show="expanded" x-transition.opacity.duration.150ms x-cloak class="mt-2 pt-2 border-top border-secondary">
-                            <div x-show="!editing">
-                                <?php if ($subtask->description): ?>
-                                    <p class="small text-light mb-0" style="white-space: pre-line;">{{ $subtask->description }}</p>
-                                <?php else: ?>
-                                    <p class="small text-secondary fst-italic mb-0">
-                                        Nenhuma descrição adicionada. Clique no lápis para detalhar.
-                                    </p>
-                                <?php endif; ?>
-                            </div>
+                        {{-- Ações da Subtarefa --}}
+                        <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                            <button type="button"
+                                    x-show="sub.description || expandedId === sub.id"
+                                    x-on:click="toggleExpand(sub.id)"
+                                    class="btn btn-sm btn-link text-secondary p-1 text-decoration-none"
+                                    title="Ver ou ocultar descrição">
+                                <i class="bi" :class="expandedId === sub.id ? 'bi-chevron-up' : 'bi-chevron-down'"></i>
+                            </button>
 
-                            <form x-show="editing" action="{{ route('planning.subtasks.update', $subtask) }}" method="POST" class="mt-1">
-                                @csrf
-                                @method('PUT')
-                                <div class="mb-2">
-                                    <input type="text" name="title" class="form-control form-control-sm" value="{{ $subtask->title }}" required>
-                                </div>
-                                <div class="mb-2">
-                                    <textarea name="description" rows="2" class="form-control form-control-sm" placeholder="Detalhes, medidas, links ou observações...">{{ $subtask->description }}</textarea>
-                                </div>
-                                <div class="d-flex gap-2">
-                                    <button type="submit" class="btn btn-sm btn-info fw-medium">Salvar Item</button>
-                                    <button type="button" x-on:click="editing = false" class="btn btn-sm btn-outline-secondary">Cancelar</button>
-                                </div>
-                            </form>
+                            <button type="button"
+                                    x-on:click="startEdit(sub)"
+                                    class="btn btn-sm btn-link text-secondary p-1 text-decoration-none"
+                                    title="Editar item">
+                                <i class="bi bi-pencil"></i>
+                            </button>
+
+                            <button type="button"
+                                    x-on:click="deleteSubtask(sub)"
+                                    class="btn btn-sm btn-link text-danger p-1 text-decoration-none"
+                                    title="Excluir item">
+                                <i class="bi bi-trash"></i>
+                            </button>
                         </div>
                     </div>
-                <?php endforeach; ?>
-            </div>
-        <?php endif; ?>
 
-        <form action="{{ route('planning.subtasks.store', $task) }}" method="POST"
-              class="p-3 rounded-3 border border-secondary bg-black bg-opacity-25"
-              x-data="{ showDesc: false }">
-            @csrf
-            <div class="d-flex gap-2 mb-2">
-                <input type="text" name="title" class="form-control form-control-sm" placeholder="+ Adicionar item ao checklist..." required>
-                <button type="button"
-                        x-on:click="showDesc = !showDesc"
-                        class="btn btn-sm btn-outline-secondary text-nowrap"
-                        title="Adicionar descrição detalhada">
-                    <i class="bi bi-text-paragraph"></i> Detalhes
-                </button>
-                <button type="submit" class="btn btn-sm btn-info fw-medium text-nowrap">Adicionar</button>
+                    {{-- Painel Expansível: Visualização da Descrição ou Formulário de Edição Inline --}}
+                    <div x-show="expandedId === sub.id" x-cloak class="mt-2 ps-4">
+                        <div x-show="editingId !== sub.id">
+                            <p x-show="sub.description"
+                               class="small text-light mb-0"
+                               style="white-space: pre-line;"
+                               x-text="sub.description"></p>
+                            <p x-show="!sub.description"
+                               class="small text-secondary fst-italic mb-0">
+                                Sem detalhes adicionais. Clique no lápis para adicionar.
+                            </p>
+                        </div>
+
+                        <div x-show="editingId === sub.id" class="mt-1">
+                            <div class="mb-2">
+                                <input type="text"
+                                       class="form-control form-control-sm"
+                                       x-model="editTitle"
+                                       x-on:keydown.enter.prevent="saveEdit(sub)"
+                                       x-on:keydown.escape="cancelEdit()"
+                                       placeholder="Título do item...">
+                            </div>
+                            <div class="mb-2">
+                                <textarea rows="2"
+                                          class="form-control form-control-sm"
+                                          x-model="editDescription"
+                                          placeholder="Detalhes, medidas, links ou observações..."></textarea>
+                            </div>
+                            <div class="d-flex gap-2">
+                                <button type="button"
+                                        x-on:click="saveEdit(sub)"
+                                        :disabled="savingEdit"
+                                        class="btn btn-sm btn-info fw-medium">
+                                    Salvar
+                                </button>
+                                <button type="button"
+                                        x-on:click="cancelEdit()"
+                                        class="btn btn-sm btn-outline-secondary">
+                                    Cancelar
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </template>
+
+            {{-- Linha "+ Adicionar item" integrada à lista (estilo Google Keep) --}}
+            <div class="py-2 px-2">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi bi-plus-lg text-secondary flex-shrink-0" style="width: 1rem; text-align: center;"></i>
+
+                    <input type="text"
+                           x-model="newTitle"
+                           x-on:keydown.enter.prevent="addSubtask()"
+                           class="form-control form-control-sm bg-transparent border-0 shadow-none text-white px-0"
+                           placeholder="Adicionar item ao checklist...">
+
+                    <button type="button"
+                            x-show="newTitle.trim().length > 0 || showNewDesc"
+                            x-on:click="showNewDesc = !showNewDesc"
+                            class="btn btn-sm btn-link text-secondary text-decoration-none text-nowrap px-2"
+                            :class="{ 'text-info': showNewDesc }"
+                            title="Adicionar descrição detalhada">
+                        <i class="bi bi-text-paragraph me-1"></i>Detalhes
+                    </button>
+
+                    <button type="button"
+                            x-show="newTitle.trim().length > 0"
+                            x-on:click="addSubtask()"
+                            :disabled="savingNew"
+                            class="btn btn-sm btn-info fw-medium text-nowrap py-0 px-2">
+                        Adicionar
+                    </button>
+                </div>
+
+                <div x-show="showNewDesc" x-cloak class="mt-2 ps-4">
+                    <textarea rows="2"
+                              x-model="newDescription"
+                              class="form-control form-control-sm"
+                              placeholder="Descrição opcional (visível ao clicar no item)..."></textarea>
+                </div>
             </div>
-            <div x-show="showDesc" x-transition x-cloak>
-                <textarea name="description" rows="2" class="form-control form-control-sm" placeholder="Descrição opcional (visível ao clicar no item)..."></textarea>
-            </div>
-        </form>
+        </div>
     </div>
 
     <x-slot:footer>
@@ -179,3 +237,174 @@
         </div>
     </x-slot:footer>
 </x-modal>
+
+@once
+<script>
+    /**
+     * Componente Alpine.js para gerenciar o checklist de subtarefas sem recarregar a página.
+     */
+    function taskSubtaskChecklist(config) {
+        return {
+            subtasks: config.subtasks || [],
+            taskId: config.taskId,
+            storeUrl: config.storeUrl,
+            csrf: config.csrf,
+            newTitle: '',
+            newDescription: '',
+            showNewDesc: false,
+            savingNew: false,
+            expandedId: null,
+            editingId: null,
+            editTitle: '',
+            editDescription: '',
+            savingEdit: false,
+
+            get completedCount() {
+                return this.subtasks.filter(s => s.is_completed).length;
+            },
+
+            syncBoardBadge() {
+                const badge = document.getElementById('task-subtask-badge-' + this.taskId);
+                if (!badge) return;
+
+                const total = this.subtasks.length;
+                const done = this.completedCount;
+
+                if (total === 0) {
+                    badge.classList.add('d-none');
+                    return;
+                }
+
+                badge.classList.remove('d-none');
+                badge.className = 'badge ' + (done === total ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary');
+                badge.innerHTML = `<i class="bi bi-check2-square me-1"></i>${done}/${total}`;
+            },
+
+            toggleExpand(id) {
+                if (this.editingId === id) return;
+                this.expandedId = this.expandedId === id ? null : id;
+            },
+
+            startEdit(sub) {
+                this.editingId = sub.id;
+                this.expandedId = sub.id;
+                this.editTitle = sub.title;
+                this.editDescription = sub.description || '';
+            },
+
+            cancelEdit() {
+                this.editingId = null;
+            },
+
+            async addSubtask() {
+                const title = this.newTitle.trim();
+                if (!title || this.savingNew) return;
+                this.savingNew = true;
+
+                try {
+                    const res = await fetch(this.storeUrl, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': this.csrf,
+                        },
+                        body: JSON.stringify({
+                            title: title,
+                            description: this.newDescription.trim() || null,
+                        }),
+                    });
+
+                    if (res.ok) {
+                        const data = await res.json();
+                        this.subtasks.push(data.subtask);
+                        this.newTitle = '';
+                        this.newDescription = '';
+                        this.showNewDesc = false;
+                        this.syncBoardBadge();
+                    }
+                } finally {
+                    this.savingNew = false;
+                }
+            },
+
+            async toggleSubtask(sub) {
+                const prev = sub.is_completed;
+                sub.is_completed = !prev;
+                this.syncBoardBadge();
+
+                try {
+                    const res = await fetch(sub.toggle_url, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': this.csrf,
+                        },
+                    });
+
+                    if (!res.ok) {
+                        sub.is_completed = prev;
+                        this.syncBoardBadge();
+                    }
+                } catch (e) {
+                    sub.is_completed = prev;
+                    this.syncBoardBadge();
+                }
+            },
+
+            async saveEdit(sub) {
+                const title = this.editTitle.trim();
+                if (!title || this.savingEdit) return;
+                this.savingEdit = true;
+
+                try {
+                    const res = await fetch(sub.update_url, {
+                        method: 'PUT',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': this.csrf,
+                        },
+                        body: JSON.stringify({
+                            title: title,
+                            description: this.editDescription.trim() || null,
+                        }),
+                    });
+
+                    if (res.ok) {
+                        const data = await res.json();
+                        Object.assign(sub, data.subtask);
+                        this.editingId = null;
+                    }
+                } finally {
+                    this.savingEdit = false;
+                }
+            },
+
+            async deleteSubtask(sub) {
+                if (!confirm('Remover este item do checklist?')) return;
+
+                try {
+                    const res = await fetch(sub.destroy_url, {
+                        method: 'DELETE',
+                        headers: {
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': this.csrf,
+                        },
+                    });
+
+                    if (res.ok) {
+                        this.subtasks = this.subtasks.filter(s => s.id !== sub.id);
+                        if (this.editingId === sub.id) this.editingId = null;
+                        if (this.expandedId === sub.id) this.expandedId = null;
+                        this.syncBoardBadge();
+                    }
+                } catch (e) {
+                    console.error(e);
+                }
+            }
+        };
+    }
+</script>
+@endonce
