@@ -33,25 +33,25 @@ Route::prefix('financas')->name('finance.')->group(function () {
     Route::delete('/receitas/{income}', [IncomeController::class, 'destroy'])->name('incomes.destroy');
 });
 
-// Módulo de Planejamento de Tarefas (Múltiplos Quadros Kanban)
+// Módulo 2: Planejamento
 Route::prefix('planejamento')->name('planning.')->group(function () {
     Route::get('/{board?}', [PlanningController::class, 'index'])->name('index');
 
-    // Quadros Kanban
+    // Quadros
     Route::post('/quadros', [PlanningController::class, 'storeBoard'])->name('boards.store');
     Route::put('/quadros/{board}', [PlanningController::class, 'updateBoard'])->name('boards.update');
     Route::post('/quadros/{board}/arquivar', [PlanningController::class, 'toggleArchiveBoard'])->name('boards.archive');
     Route::delete('/quadros/{board}', [PlanningController::class, 'destroyBoard'])->name('boards.destroy');
 
-    // Tarefas do Quadro
+    // Tarefas
     Route::post('/quadros/{board}/tarefas', [PlanningController::class, 'storeTask'])->name('tasks.store');
     Route::put('/tarefas/{task}', [PlanningController::class, 'updateTask'])->name('tasks.update');
     Route::post('/tarefas/{task}/mover', [PlanningController::class, 'moveTask'])->name('tasks.move');
     Route::delete('/tarefas/{task}', [PlanningController::class, 'destroyTask'])->name('tasks.destroy');
 
-    // Subtarefas (Checklist Expansível)
+    // Subtarefas
     Route::post('/tarefas/{task}/subtarefas', [PlanningController::class, 'storeSubtask'])->name('subtasks.store');
     Route::put('/subtarefas/{subtask}', [PlanningController::class, 'updateSubtask'])->name('subtasks.update');
-    Route::post('/subtarefas/{subtask}/alternar', [PlanningController::class, 'toggleSubtask'])->name('subtasks.toggle');
+    Route::post('/subtarefas/{subtask}/toggle', [PlanningController::class, 'toggleSubtask'])->name('subtasks.toggle');
     Route::delete('/subtarefas/{subtask}', [PlanningController::class, 'destroySubtask'])->name('subtasks.destroy');
 });

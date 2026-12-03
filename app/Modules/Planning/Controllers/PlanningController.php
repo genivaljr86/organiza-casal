@@ -225,9 +225,11 @@ class PlanningController extends Controller
     }
 
     /**
-     * Adiciona uma nova subtarefa ao checklist de uma tarefa e mantém o modal aberto.
+     * Adiciona uma nova subtarefa ao checklist de uma tarefa.
+     * Responde em JSON para atualização reativa via Alpine.js ou redireciona
+     * mantendo o modal aberto em submissões tradicionais.
      */
-    public function storeSubtask(Request $request, Task $task): RedirectResponse
+    public function storeSubtask(Request $request, Task $task): JsonResponse|RedirectResponse
     {
         $validator = Validator::make($request->all(), [
             'title' => 'required|string|max:150',
@@ -237,13 +239,27 @@ class PlanningController extends Controller
         ]);
 
         if ($validator->fails()) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => $validator->errors()->first(),
+                    'errors' => $validator->errors(),
+                ], 422);
+            }
+
             return back()
                 ->withErrors($validator, 'createSubtask')
                 ->withInput()
                 ->with('open_task_id', $task->id);
         }
 
-        $this->planningService->addSubtask($task, $validator->validated());
+        $subtask = $this->planningService->addSubtask($task, $validator->validated());
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'subtask' => $this->serializeSubtask($subtask),
+                'counts' => $this->taskCounts($task),
+            ], 201);
+        }
 
         return back()
             ->with('success', 'Item adicionado ao checklist!')
@@ -251,9 +267,10 @@ class PlanningController extends Controller
     }
 
     /**
-     * Atualiza título ou descrição detalhada de uma subtarefa existente.
+     * Atualiza título ou descrição detalhada de uma subtarefa existente
+     * (suporta chamada assíncrona via Alpine/fetch ou PUT tradicional).
      */
-    public function updateSubtask(Request $request, TaskSubtask $subtask): RedirectResponse
+    public function updateSubtask(Request $request, TaskSubtask $subtask): JsonResponse|RedirectResponse
     {
         $data = $request->validate([
             'title' => 'required|string|max:150',
@@ -261,6 +278,13 @@ class PlanningController extends Controller
         ]);
 
         $this->planningService->updateSubtask($subtask, $data);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'subtask' => $this->serializeSubtask($subtask->fresh()),
+                'counts' => $this->taskCounts($subtask->task),
+            ]);
+        }
 
         return back()
             ->with('success', 'Subtarefa atualizada!')
@@ -277,8 +301,8 @@ class PlanningController extends Controller
 
         if ($request->expectsJson()) {
             return response()->json([
-                'status' => 'ok',
-                'is_completed' => $updated->is_completed,
+                'subtask' => $this->serializeSubtask($updated),
+                'counts' => $this->taskCounts($subtask->task),
             ]);
         }
 
@@ -286,15 +310,59 @@ class PlanningController extends Controller
     }
 
     /**
-     * Remove um item do checklist de subtarefas e mantém o modal da tarefa aberto.
+     * Remove um item do checklist de subtarefas
+     * (suporta chamada assíncrona via Alpine/fetch ou DELETE tradicional).
      */
-    public function destroySubtask(TaskSubtask $subtask): RedirectResponse
+    public function destroySubtask(Request $request, TaskSubtask $subtask): JsonResponse|RedirectResponse
     {
+        $task = $subtask->task;
         $taskId = $subtask->task_id;
+        $subtaskId = $subtask->id;
+
         $this->planningService->deleteSubtask($subtask);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'deleted_id' => $subtaskId,
+                'counts' => $this->taskCounts($task),
+            ]);
+        }
 
         return back()
             ->with('success', 'Subtarefa removida.')
             ->with('open_task_id', $taskId);
+    }
+
+    /**
+     * Padroniza a representação JSON da subtarefa consumida pelo Alpine.js,
+     * incluindo as URLs RESTful de atualização, toggle e exclusão.
+     *
+     * @return array<string, mixed>
+     */
+    private function serializeSubtask(TaskSubtask $subtask): array
+    {
+        return [
+            'id' => $subtask->id,
+            'title' => $subtask->title,
+            'description' => $subtask->description,
+            'is_completed' => (bool) $subtask->is_completed,
+            'update_url' => route('planning.subtasks.update', $subtask),
+            'toggle_url' => route('planning.subtasks.toggle', $subtask),
+            'destroy_url' => route('planning.subtasks.destroy', $subtask),
+        ];
+    }
+
+    /**
+     * Retorna os contadores atualizados do checklist para sincronizar
+     * o cabeçalho do modal e o badge do cartão no quadro Kanban.
+     *
+     * @return array{total: int, completed: int}
+     */
+    private function taskCounts(Task $task): array
+    {
+        return [
+            'total' => $task->subtasks()->count(),
+            'completed' => $task->subtasks()->where('is_completed', true)->count(),
+        ];
     }
 }

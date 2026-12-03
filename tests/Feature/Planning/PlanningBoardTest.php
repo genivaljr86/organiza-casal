@@ -193,4 +193,149 @@ class PlanningBoardTest extends TestCase
 
         $this->assertDatabaseMissing('planning_subtasks', ['id' => $subtask->id]);
     }
+
+    // =========================================================================
+    // Subtasks Reactive Checklist (JSON / AJAX endpoints)
+    // =========================================================================
+
+    public function test_creates_subtask_via_json_without_page_reload(): void
+    {
+        $board = Board::create([
+            'title' => 'Kitchen Renovation',
+            'icon' => 'bi-cup-hot',
+            'color' => '#0d6efd',
+            'position' => 0,
+        ]);
+
+        $task = Task::create([
+            'board_id' => $board->id,
+            'title' => 'Cabinet Wrapping',
+            'status' => 'not_started',
+            'position' => 0,
+        ]);
+
+        $response = $this->postJson(route('planning.subtasks.store', $task), [
+            'title' => 'Quote matte vinyl',
+            'description' => 'Measure upper cabinet doors',
+        ]);
+
+        $response->assertCreated()
+            ->assertJsonPath('subtask.title', 'Quote matte vinyl')
+            ->assertJsonPath('subtask.description', 'Measure upper cabinet doors')
+            ->assertJsonPath('subtask.is_completed', false)
+            ->assertJsonPath('counts.total', 1)
+            ->assertJsonPath('counts.completed', 0);
+
+        $this->assertDatabaseHas('planning_subtasks', [
+            'task_id' => $task->id,
+            'title' => 'Quote matte vinyl',
+            'position' => 1,
+        ]);
+    }
+
+    public function test_toggles_subtask_completion_via_json(): void
+    {
+        $board = Board::create([
+            'title' => 'Kitchen Renovation',
+            'icon' => 'bi-cup-hot',
+            'color' => '#0d6efd',
+            'position' => 0,
+        ]);
+
+        $task = Task::create([
+            'board_id' => $board->id,
+            'title' => 'Cabinet Wrapping',
+            'status' => 'not_started',
+            'position' => 0,
+        ]);
+
+        $subtask = TaskSubtask::create([
+            'task_id' => $task->id,
+            'title' => 'Buy handles',
+            'is_completed' => false,
+            'position' => 0,
+        ]);
+
+        $response = $this->postJson(route('planning.subtasks.toggle', $subtask));
+
+        $response->assertOk()
+            ->assertJsonPath('subtask.is_completed', true)
+            ->assertJsonPath('counts.total', 1)
+            ->assertJsonPath('counts.completed', 1);
+
+        $this->assertTrue($subtask->fresh()->is_completed);
+    }
+
+    public function test_updates_subtask_title_and_description_via_json(): void
+    {
+        $board = Board::create([
+            'title' => 'Kitchen Renovation',
+            'icon' => 'bi-cup-hot',
+            'color' => '#0d6efd',
+            'position' => 0,
+        ]);
+
+        $task = Task::create([
+            'board_id' => $board->id,
+            'title' => 'Cabinet Wrapping',
+            'status' => 'not_started',
+            'position' => 0,
+        ]);
+
+        $subtask = TaskSubtask::create([
+            'task_id' => $task->id,
+            'title' => 'Old title',
+            'description' => null,
+            'is_completed' => false,
+            'position' => 0,
+        ]);
+
+        $response = $this->putJson(route('planning.subtasks.update', $subtask), [
+            'title' => 'Updated title',
+            'description' => 'Store link saved here',
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('subtask.title', 'Updated title')
+            ->assertJsonPath('subtask.description', 'Store link saved here');
+
+        $this->assertDatabaseHas('planning_subtasks', [
+            'id' => $subtask->id,
+            'title' => 'Updated title',
+            'description' => 'Store link saved here',
+        ]);
+    }
+
+    public function test_deletes_subtask_via_json_and_updates_counts(): void
+    {
+        $board = Board::create([
+            'title' => 'Kitchen Renovation',
+            'icon' => 'bi-cup-hot',
+            'color' => '#0d6efd',
+            'position' => 0,
+        ]);
+
+        $task = Task::create([
+            'board_id' => $board->id,
+            'title' => 'Cabinet Wrapping',
+            'status' => 'not_started',
+            'position' => 0,
+        ]);
+
+        $subtask = TaskSubtask::create([
+            'task_id' => $task->id,
+            'title' => 'Temporary item',
+            'is_completed' => true,
+            'position' => 0,
+        ]);
+
+        $response = $this->deleteJson(route('planning.subtasks.destroy', $subtask));
+
+        $response->assertOk()
+            ->assertJsonPath('deleted_id', $subtask->id)
+            ->assertJsonPath('counts.total', 0)
+            ->assertJsonPath('counts.completed', 0);
+
+        $this->assertDatabaseMissing('planning_subtasks', ['id' => $subtask->id]);
+    }
 }

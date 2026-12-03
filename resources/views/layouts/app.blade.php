@@ -140,5 +140,47 @@
         });
     });
 </script>
+<script>
+    /**
+     * Escapa HTML para evitar XSS, transforma URLs (http/https) em links clicáveis
+     * encurtados com (...) quando ultrapassam maxUrlLength e preserva quebras de linha.
+     * Uso em Alpine: x-html="linkifyText(texto)"
+     */
+    window.linkifyText = function (text, maxUrlLength = 45) {
+        if (!text) return '';
+
+        const escapeHtml = (str) => String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+
+        // Extrai URLs no texto bruto antes de escapar para medir o tamanho real da URL
+        const urlRegex = /(https?:\/\/[^\s<>"']+?)([.,;:!?)]*)(?=\s|$)/gi;
+        let result = '';
+        let lastIndex = 0;
+        let match;
+
+        while ((match = urlRegex.exec(text)) !== null) {
+            result += escapeHtml(text.slice(lastIndex, match.index));
+
+            const rawUrl = match[1];
+            const trailing = match[2] || '';
+            const safeUrl = escapeHtml(rawUrl);
+            const displayUrl = rawUrl.length > maxUrlLength
+                ? escapeHtml(rawUrl.slice(0, maxUrlLength)) + '...'
+                : safeUrl;
+
+            result += `<a href="${safeUrl}" title="${safeUrl}" target="_blank" rel="noopener noreferrer" class="text-info text-decoration-underline" onclick="event.stopPropagation()">${displayUrl}</a>${escapeHtml(trailing)}`;
+
+            lastIndex = match.index + match[0].length;
+        }
+
+        result += escapeHtml(text.slice(lastIndex));
+
+        return result.replace(/\r?\n/g, '<br>');
+    };
+</script>
 </body>
 </html>
