@@ -223,7 +223,7 @@
     </div>
 
     <x-slot:footer>
-        <div class="w-100 d-flex justify-content-between align-items-center">
+        <div class="w-100 d-flex flex-wrap justify-content-between align-items-center gap-2">
             <form action="{{ route('planning.tasks.destroy', $task) }}" method="POST"
                   onsubmit="return confirm('Excluir esta tarefa permanentemente?')">
                 @csrf
@@ -232,7 +232,18 @@
                     <i class="bi bi-trash me-1"></i> Excluir Tarefa
                 </button>
             </form>
-            <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Fechar</button>
+
+            <div class="d-flex align-items-center gap-2">
+                @if($task->status === 'completed')
+                    <button type="button"
+                            class="btn btn-sm btn-outline-info fw-medium"
+                            onclick='openTaskSimulator(@json($task->id), @json($task->title), @json($task->profile_id), @json($task->description))'>
+                        <i class="bi bi-calculator me-1"></i> Simular / Lançar Conta
+                    </button>
+                @endif
+
+                <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Fechar</button>
+            </div>
         </div>
     </x-slot:footer>
 </x-modal>
@@ -404,6 +415,33 @@
                 }
             }
         };
+    }
+    
+    /**
+     * Fecha o modal de detalhes da tarefa, pré-preenche o Simulador com os dados
+     * da tarefa concluída e abre o modal do Simulador.
+     */
+    function openTaskSimulator(taskId, title, profileId, notes) {
+        const detailModalEl = document.getElementById('taskDetailModal-' + taskId);
+        if (detailModalEl) {
+            const detailInstance = bootstrap.Modal.getInstance(detailModalEl);
+            if (detailInstance) {
+                detailInstance.hide();
+            }
+        }
+
+        window.dispatchEvent(new CustomEvent('open-simulator-with', {
+            detail: {
+                title: title || '',
+                profileId: profileId || '',
+                notes: notes || '',
+            }
+        }));
+
+        const simModalEl = document.getElementById('planningSimulatorModal');
+        if (simModalEl) {
+            bootstrap.Modal.getOrCreateInstance(simModalEl).show();
+        }
     }
 </script>
 @endonce

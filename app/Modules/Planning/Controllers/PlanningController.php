@@ -7,6 +7,8 @@ use App\Http\Controllers\Controller;
 use App\Modules\Planning\Models\Board;
 use App\Modules\Planning\Models\Task;
 use App\Modules\Planning\Models\TaskSubtask;
+use App\Modules\Finance\Models\Category;
+use App\Modules\Finance\Services\ForecastService;
 use App\Modules\Planning\Services\PlanningService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -22,7 +24,8 @@ use Illuminate\View\View;
 class PlanningController extends Controller
 {
     public function __construct(
-        protected PlanningService $planningService
+        protected PlanningService $planningService,
+        protected ForecastService $forecastService
     ) {}
 
     /**
@@ -55,10 +58,18 @@ class PlanningController extends Controller
             ];
 
         $profiles = Profile::orderBy('id')->get();
+        $categories = Category::activeOrdered()->get();
+
+        $projections = [
+            'all' => $this->forecastService->getMonthlyProjection(12, null),
+            'mine_and_house' => $this->forecastService->getMonthlyProjection(12, $activeProfile->id),
+        ];
 
         return view('modules.planning.index', compact(
             'activeProfile',
             'profiles',
+            'categories',
+            'projections',
             'boards',
             'activeBoard',
             'showArchived',
