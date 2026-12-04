@@ -321,6 +321,12 @@
 
             @include('modules.planning.partials.modals.task-create', ['activeBoard' => $activeBoard, 'profiles' => $profiles])
             @include('modules.planning.partials.modals.board-edit', ['activeBoard' => $activeBoard, 'boardIcons' => $boardIcons])
+            @include('modules.planning.partials.modals.simulator', [
+                'projections' => $projections,
+                'profiles' => $profiles,
+                'categories' => $categories,
+                'activeProfile' => $activeProfile,
+            ])
         <?php endif; ?>
     </section>
 </div>
