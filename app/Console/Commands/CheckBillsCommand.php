@@ -54,10 +54,28 @@ class CheckBillsCommand extends Command
             ->orderBy('due_date', 'asc')
             ->get();
 
+        
+
         $overdue = $unpaidBills->filter(fn (Bill $b) => $b->is_overdue);
         $dueSoon = $unpaidBills->filter(fn (Bill $b) => $b->is_due_soon);
         $needsReview = $unpaidBills->where('status', 'needs_review')
             ->filter(fn (Bill $b) => $b->due_date->isCurrentMonth());
+
+        $calendarService = app(\App\Core\Services\GoogleCalendarService::class);
+        if ($calendarService->isConfigured()) {
+            $syncedCount = 0;
+            foreach ($unpaidBills->whereNull('google_event_id') as $billToSync) {
+                $calendarService->syncBill($billToSync);
+                $syncedCount++;
+            }
+            if ($syncedCount > 0) {
+                $this->info("Sincronizadas {$syncedCount} fatura(s) pendente(s) com o Google Agenda.");
+            }
+
+            if ($calendarService->syncOverdueSummary($overdue)) {
+                $this->info('Alerta diário de contas atrasadas criado/atualizado no Google Agenda.');
+            }
+        }
 
         // Exibe resumo limpo no terminal
         $this->table(
