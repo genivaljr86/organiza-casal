@@ -1,0 +1,40 @@
+services:
+  app:
+    image: localhost/organizacasal:prod
+    container_name: organizacasal_app
+    restart: unless-stopped
+    ports:
+      - "80:8080"
+    env_file:
+      - .env.production
+    depends_on:
+      pgsql:
+        condition: service_healthy
+    networks:
+      - organizacasal_net
+
+  pgsql:
+    image: docker.io/library/postgres:18-alpine
+    container_name: organizacasal_pgsql
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: organiza_casal_prod
+      POSTGRES_USER: organizacasal
+      POSTGRES_PASSWORD: senha_segura_casa
+    ports:
+      - "5434:5432"
+    volumes:
+      - organizacasal_pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U organizacasal -d organiza_casal_prod"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - organizacasal_net
+
+volumes:
+  organizacasal_pgdata:
+
+networks:
+  organizacasal_net:
