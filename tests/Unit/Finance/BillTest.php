@@ -17,6 +17,18 @@ class BillTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected Profile $profile;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->profile = Profile::create([
+            'name' => 'Genival Jr',
+            'badge_color' => '#0d6efd',
+        ]);
+    }
+
     /**
      * Garante que o cálculo de atraso (is_overdue) e vencimento próximo (is_due_soon)
      * respeita a data de vencimento e ignora faturas já pagas.
@@ -144,5 +156,142 @@ class BillTest extends TestCase
         ]);
 
         $this->assertEquals('3/10', $bill->installment_label);
+    }
+    /**
+     * Garante que o endpoint JSON retorna todos os dados necessários para o modal de detalhes.
+     */
+    public function test_returns_bill_details_as_json_for_modal(): void
+    {
+        $expense = Expense::create([
+            'profile_id' => $this->profile->id,
+            'title' => 'Energia Elétrica Celesc',
+            'category' => 'Moradia',
+            'type' => 'variable',
+            'base_amount' => 180.00,
+            'due_day' => 10,
+            'start_date' => now()->startOfMonth(),
+            'is_active' => true,
+            'is_simulation' => false,
+            'notes' => 'Unidade consumidora 123456',
+        ]);
+
+        $bill = Bill::create([
+            'expense_id' => $expense->id,
+            'due_date' => now()->startOfMonth()->day(10),
+            'amount' => 215.50,
+            'status' => 'needs_review',
+            'notes' => 'Uso intenso de ar-condicionado',
+        ]);
+
+        $response = $this->withSession(['active_profile_id' => $this->profile->id])
+            ->getJson(route('finance.bills.show', $bill));
+
+        $response->assertOk()
+            ->assertJson([
+                'id' => $bill->id,
+                'expense_id' => $expense->id,
+                'title' => 'Energia Elétrica Celesc',
+                'category' => 'Moradia',
+                'type' => 'variable',
+                'type_label' => 'Variável Mensal',
+                'owner_name' => 'Genival Jr',
+                'amount' => '215.50',
+                'status' => 'needs_review',
+                'bill_notes' => 'Uso intenso de ar-condicionado',
+                'expense_notes' => 'Unidade consumidora 123456',
+            ]);
+    }
+
+    /**
+     * Garante que updateDetails salva separadamente as notas da fatura, as observações
+     * da despesa e atualiza o valor (inclusive propagando para o base_amount quando solicitado).
+     */
+    public function test_updates_bill_amount_and_separate_notes_correctly(): void
+    {
+        $expense = Expense::create([
+            'profile_id' => null,
+            'title' => 'Internet Fibra',
+            'category' => 'Moradia',
+            'type' => 'fixed',
+            'base_amount' => 119.90,
+            'due_day' => 15,
+            'start_date' => now()->startOfMonth(),
+            'is_active' => true,
+            'is_simulation' => false,
+            'notes' => 'Nota antiga da conta',
+        ]);
+
+        $bill = Bill::create([
+            'expense_id' => $expense->id,
+            'due_date' => now()->startOfMonth()->day(15),
+            'amount' => 119.90,
+            'status' => 'pending',
+            'notes' => null,
+        ]);
+
+        $response = $this->withSession(['active_profile_id' => $this->profile->id])
+            ->from(route('finance.bills.index'))
+            ->put(route('finance.bills.update-details', $bill), [
+                'amount' => '129,90',
+                'update_base' => '1',
+                'bill_notes' => 'Fatura com reajuste anual aplicado',
+                'expense_notes' => 'Login no portal do provedor atualizado',
+            ]);
+
+        $response->assertRedirect(route('finance.bills.index'))
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('finance_bills', [
+            'id' => $bill->id,
+            'amount' => 129.90,
+            'notes' => 'Fatura com reajuste anual aplicado',
+        ]);
+
+        $this->assertDatabaseHas('finance_expenses', [
+            'id' => $expense->id,
+            'base_amount' => 129.90,
+            'notes' => 'Login no portal do provedor atualizado',
+        ]);
+    }
+
+    /**
+     * Garante que valores negativos ou inválidos são bloqueados na validação de detalhes.
+     */
+    public function test_validates_invalid_amount_on_update_details(): void
+    {
+        $expense = Expense::create([
+            'profile_id' => $this->profile->id,
+            'title' => 'Academia',
+            'category' => 'Saúde',
+            'type' => 'fixed',
+            'base_amount' => 100.00,
+            'due_day' => 5,
+            'start_date' => now()->startOfMonth(),
+            'is_active' => true,
+            'is_simulation' => false,
+        ]);
+
+        $bill = Bill::create([
+            'expense_id' => $expense->id,
+            'due_date' => now()->startOfMonth()->day(5),
+            'amount' => 100.00,
+            'status' => 'pending',
+        ]);
+
+        $response = $this->withSession(['active_profile_id' => $this->profile->id])
+            ->from(route('finance.bills.index'))
+            ->put(route('finance.bills.update-details', $bill), [
+                'amount' => '-50',
+                'bill_notes' => 'Teste inválido',
+            ]);
+
+        $response->assertRedirect(route('finance.bills.index'))
+            ->assertSessionHasErrors(['amount']);
+
+        $this->assertDatabaseHas('finance_bills', [
+            'id' => $bill->id,
+            'amount' => 100.00,
+            'notes' => null,
+        ]);
     }
 }

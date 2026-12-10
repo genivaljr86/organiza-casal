@@ -14,6 +14,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\View\View;
+use Illuminate\Http\JsonResponse;
 
 /**
  * Controlador da tela de Controle de Contas e Receitas mensais.
@@ -157,6 +158,83 @@ class BillController extends Controller
     }
 
     /**
+     * Retorna os dados completos da fatura e da despesa vinculada em JSON
+     * para alimentar o modal de detalhes (inclusive quando aberto via link de notificação).
+     */
+    public function showBill(Bill $bill): JsonResponse
+    {
+        $bill->load(['expense.profile', 'paidBy']);
+        $expense = $bill->expense;
+
+        return response()->json([
+            'id' => $bill->id,
+            'expense_id' => $expense->id,
+            'title' => $expense->title,
+            'category' => $expense->category,
+            'type' => $expense->type,
+            'type_label' => match ($expense->type) {
+                'fixed' => 'Fixa Mensal',
+                'variable' => 'Variável Mensal',
+                default => 'Parcelada',
+            },
+            'installment_label' => $bill->installment_label,
+            'owner_name' => $expense->owner_name,
+            'owner_color' => $expense->owner_color,
+            'due_date' => $bill->due_date->format('Y-m-d'),
+            'due_date_formatted' => $bill->due_date->format('d/m/Y'),
+            'is_overdue' => $bill->is_overdue,
+            'is_due_soon' => $bill->is_due_soon,
+            'amount' => number_format((float) $bill->amount, 2, '.', ''),
+            'status' => $bill->status,
+            'paid_at_formatted' => $bill->paid_at?->format('d/m/Y \à\s H:i'),
+            'paid_by_name' => $bill->paidBy?->name,
+            'bill_notes' => $bill->notes ?? '',
+            'expense_notes' => $expense->notes ?? '',
+            'update_url' => route('finance.bills.update-details', $bill),
+            'toggle_pay_url' => route('finance.bills.toggle-pay', $bill),
+            'destroy_expense_url' => route('finance.expenses.destroy', $expense),
+        ]);
+    }
+
+    /**
+     * Atualiza valor, notas específicas da fatura e observações gerais da despesa
+     * a partir do modal de detalhes da conta.
+     */
+    public function updateDetails(Request $request, Bill $bill): RedirectResponse
+    {
+        $request->merge([
+            'amount' => str_replace(',', '.', (string) $request->input('amount')),
+        ]);
+
+        $data = $request->validate([
+            'amount' => 'required|numeric|min:0',
+            'update_base' => 'nullable|boolean',
+            'bill_notes' => 'nullable|string|max:1000',
+            'expense_notes' => 'nullable|string|max:500',
+        ], [
+            'amount.required' => 'Informe o valor da fatura.',
+            'amount.numeric' => 'Informe um valor numérico válido.',
+            'amount.min' => 'O valor não pode ser negativo.',
+        ]);
+
+        $this->expenseService->updateBillAmount(
+            $bill,
+            (float) $data['amount'],
+            (bool) ($data['update_base'] ?? false)
+        );
+
+        $bill->update([
+            'notes' => $data['bill_notes'] ?? null,
+        ]);
+
+        $bill->expense->update([
+            'notes' => $data['expense_notes'] ?? null,
+        ]);
+
+        return back()->with('success', 'Detalhes da conta atualizados!');
+    }
+
+    /**
      * Alterna o estado de pagamento de uma fatura entre paga ('paid') e pendente ('pending'),
      * registrando qual perfil efetuou a baixa.
      */
@@ -172,43 +250,6 @@ class BillController extends Controller
         $msg = $bill->status === 'paid' ? 'Conta marcada como paga!' : 'Pagamento desfeito.';
 
         return back()->with('success', $msg);
-    }
-
-    /**
-     * Atualiza o valor efetivo de uma fatura (especialmente útil em contas variáveis como Luz/Água).
-     * Em caso de erro de validação, grava 'failed_bill_id' na sessão para reabrir o modal da fatura exata.
-     */
-    public function updateAmount(Request $request, Bill $bill): RedirectResponse
-    {
-        $request->merge([
-            'amount' => str_replace(',', '.', (string) $request->input('amount')),
-        ]);
-
-        $validator = Validator::make($request->all(), [
-            'amount' => 'required|numeric|min:0',
-            'update_base' => 'nullable|boolean',
-        ], [
-            'amount.required' => 'Informe o valor da fatura.',
-            'amount.numeric' => 'Informe um valor numérico válido.',
-            'amount.min' => 'O valor não pode ser negativo.',
-        ]);
-
-        if ($validator->fails()) {
-            return back()
-                ->withErrors($validator, 'editBill')
-                ->withInput()
-                ->with('failed_bill_id', $bill->id);
-        }
-
-        $data = $validator->validated();
-
-        $this->expenseService->updateBillAmount(
-            $bill,
-            (float) $data['amount'],
-            (bool) ($data['update_base'] ?? false)
-        );
-
-        return back()->with('success', 'Valor da fatura atualizado!');
     }
 
     /**
