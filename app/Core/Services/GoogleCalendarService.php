@@ -216,22 +216,13 @@ class GoogleCalendarService
 
         $totalAmount = $overdue->sum(fn (Bill $b) => (float) $b->amount);
         $totalFormatted = 'R$ ' . number_format($totalAmount, 2, ',', '.');
-        $summary = "🚨 {$overdue->count()} conta(s) atrasada(s) ({$totalFormatted}) — OrganizaCasal";
+        $summary = "🚨 Contas atrasadas ({$overdue->count()}) - {$totalFormatted}";
 
-        $lines = [
-            "🚨 ALERTA DE CONTAS ATRASADAS — " . now()->format('d/m/Y'),
-            "Total em atraso: {$totalFormatted}",
-            str_repeat('─', 28),
-            "",
-        ];
-
+        $lines = [];
         foreach ($overdue as $bill) {
-            $days = (int) $bill->due_date->startOfDay()->diffInDays(now()->startOfDay());
             $amount = 'R$ ' . number_format((float) $bill->amount, 2, ',', '.');
             $parcel = $bill->installment_label ? " ({$bill->installment_label})" : '';
-
-            $lines[] = "• {$bill->expense->title}{$parcel} — {$amount}";
-            $lines[] = "   Venceu em {$bill->due_date->format('d/m/Y')} ({$days}d de atraso) • {$bill->expense->owner_name}";
+            $lines[] = "• {$bill->expense->title}{$parcel} — {$amount} (venceu {$bill->due_date->format('d/m')})";
         }
 
         $lines[] = "";
