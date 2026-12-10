@@ -19,11 +19,17 @@ class ExpenseObserver
     {
         if ($expense->wasChanged(['is_simulation', 'title', 'category', 'profile_id', 'notes'])) {
             $expense->bills()->each(fn ($bill) => $this->calendarService->syncBill($bill));
+            app(\App\Core\Services\NotificationCenterService::class)->syncFinanceNotifications();
         }
     }
 
     public function deleting(Expense $expense): void
     {
         $expense->bills()->each(fn ($bill) => $this->calendarService->deleteBillEvent($bill));
+    }
+
+    public function deleted(Expense $expense): void
+    {
+        app(\App\Core\Services\NotificationCenterService::class)->syncFinanceNotifications();
     }
 }

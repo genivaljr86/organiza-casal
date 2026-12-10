@@ -87,6 +87,9 @@ class CheckBillsCommand extends Command
             ]
         );
 
+        // 3. Atualiza o sistema de notificações
+        app(\App\Core\Services\NotificationCenterService::class)->syncFinanceNotifications();
+
         // 3. Dispara Webhook (ex: n8n / Telegram) se houver algo relevante e a flag --notify estiver ativa
         $hasAlerts = $overdue->isNotEmpty() || $dueSoon->isNotEmpty() || $needsReview->isNotEmpty();
         $webhookUrl = config('services.finance_webhook.url');

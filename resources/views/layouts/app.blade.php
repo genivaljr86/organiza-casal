@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'OrganizaCasal')</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
@@ -65,8 +66,145 @@
         </div>
 
         <!-- Perfil Ativo & Troca Rápida -->
+        <!-- Centro de Notificações + Perfil Ativo -->
         @if(isset($activeProfile))
+            @php
+                $notifUnseen = $notificationFeed['unseen_count'] ?? 0;
+                $notifItems = $notificationFeed['items'] ?? collect();
+            @endphp
+
             <div class="d-flex align-items-center gap-3">
+                <!-- Sino de Notificações -->
+                <div class="position-relative"
+                     x-data="{
+                        open: false,
+                        tab: 'all',
+                        unseen: {{ $notifUnseen }},
+                        toggleMenu() {
+                            this.open = !this.open;
+                            if (this.open && this.unseen > 0) {
+                                this.unseen = 0;
+                                fetch('{{ route('notifications.mark-seen') }}', {
+                                    method: 'POST',
+                                    headers: {
+                                        'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content,
+                                        'Accept': 'application/json'
+                                    }
+                                });
+                            }
+                        }
+                     }"
+                     @click.outside="open = false">
+
+                    <button type="button"
+                            @click="toggleMenu()"
+                            class="btn btn-dark border border-secondary-subtle rounded-circle position-relative d-flex align-items-center justify-content-center"
+                            style="width: 38px; height: 38px;"
+                            title="Notificações">
+                        <i class="bi bi-bell-fill fs-6" :class="open ? 'text-primary' : 'text-light'"></i>
+
+                        <!-- Bolinha vermelha de novidade (some ao abrir o menu) -->
+                        <span x-show="unseen > 0"
+                              x-transition.scale
+                              class="position-absolute top-0 start-100 translate-middle p-1 bg-danger border border-2 border-dark rounded-circle">
+                            <span class="visually-hidden">Novas notificações</span>
+                        </span>
+                    </button>
+
+                    <!-- Dropdown Painel Estilo Facebook -->
+                    <div x-show="open"
+                         x-transition.opacity.duration.150ms
+                         x-cloak
+                         class="position-absolute end-0 mt-2 rounded-4 bg-dark border border-secondary shadow-lg overflow-hidden"
+                         style="width: 350px; max-width: 92vw; z-index: 1060;">
+
+                        <div class="p-3 pb-2 border-bottom border-secondary-subtle">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <h6 class="fw-bold text-white mb-0 fs-5">Notificações</h6>
+                                <span class="small text-secondary">{{ $notifItems->count() }}</span>
+                            </div>
+
+                            <!-- Abas Tudo / Não lidas -->
+                            <div class="d-flex gap-2">
+                                <button type="button"
+                                        @click="tab = 'all'"
+                                        class="btn btn-sm rounded-pill px-3 py-1 fw-semibold"
+                                        :class="tab === 'all' ? 'btn-primary' : 'btn-outline-secondary border-0 text-light'">
+                                    Tudo
+                                </button>
+                                <button type="button"
+                                        @click="tab = 'unread'"
+                                        class="btn btn-sm rounded-pill px-3 py-1 fw-semibold"
+                                        :class="tab === 'unread' ? 'btn-primary' : 'btn-outline-secondary border-0 text-light'">
+                                    Não lidas
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="overflow-auto" style="max-height: 380px;">
+                            @if($notifItems->isEmpty())
+                                <div class="p-4 text-center text-secondary small">
+                                    <i class="bi bi-bell-slash fs-3 d-block mb-2"></i>
+                                    Nenhuma notificação por enquanto.
+                                </div>
+                            @else
+                                <div class="list-group list-group-flush">
+                                    @foreach($notifItems as $notif)
+                                        @php
+                                            $isUnread = is_null($notif->read_at);
+                                            [$iconName, $badgeClasses] = match ($notif->type) {
+                                                'overdue' => ['bi-exclamation-octagon-fill', 'text-danger bg-danger-subtle'],
+                                                'due_soon' => ['bi-clock-history', 'text-warning bg-warning-subtle'],
+                                                'needs_review' => ['bi-pencil-square', 'text-info bg-info-subtle'],
+                                                default => ['bi-bell-fill', 'text-primary bg-primary-subtle'],
+                                            };
+                                        @endphp
+
+                                        <div x-show="tab === 'all' || {{ $isUnread ? 'true' : 'false' }}">
+                                            <a href="{{ route('notifications.open', $notif) }}"
+                                               class="list-group-item list-group-item-action bg-transparent text-light border-secondary-subtle px-3 py-2 d-flex align-items-start gap-3">
+
+                                                <div class="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0 mt-1 {{ $badgeClasses }}"
+                                                     style="width: 38px; height: 38px;">
+                                                    <i class="bi {{ $iconName }}"></i>
+                                                </div>
+
+                                                <div class="flex-grow-1 min-w-0">
+                                                    <div class="small {{ $isUnread ? 'fw-semibold text-white' : 'text-light' }}">
+                                                        {{ $notif->title }}
+                                                    </div>
+                                                    @if($notif->body)
+                                                        <div class="text-secondary" style="font-size: 0.78rem;">
+                                                            {{ $notif->body }}
+                                                        </div>
+                                                    @endif
+                                                    <div class="text-primary mt-1" style="font-size: 0.72rem;">
+                                                        {{ $notif->created_at->diffForHumans() }}
+                                                    </div>
+                                                </div>
+
+                                                @if($isUnread)
+                                                    <span class="bg-primary rounded-circle flex-shrink-0 align-self-center"
+                                                          style="width: 9px; height: 9px;"
+                                                          title="Não lida"></span>
+                                                @endif
+                                            </a>
+                                        </div>
+                                    @endforeach
+
+                                    @if($notifItems->whereNull('read_at')->isEmpty())
+                                        <div x-show="tab === 'unread'" x-cloak class="p-4 text-center text-secondary small">
+                                            <i class="bi bi-check2-all fs-3 d-block mb-1 text-success"></i>
+                                            Tudo lido por aqui!
+                                        </div>
+                                    @endif
+                                </div>
+                            @endif
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Perfil Ativo & Troca Rápida -->
                 <div class="d-flex align-items-center gap-2">
                     <img src="{{ $activeProfile->avatar_url }}" alt="{{ $activeProfile->name }}" class="avatar-mini">
                     <span class="d-none d-sm-inline fw-medium">{{ $activeProfile->name }}</span>
