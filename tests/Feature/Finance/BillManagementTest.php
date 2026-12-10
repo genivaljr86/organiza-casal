@@ -105,7 +105,9 @@ class BillManagementTest extends TestCase
             ->get(route('finance.bills.index', ['scope' => 'only_mine']));
         $resOnlyMine->assertStatus(200);
         $resOnlyMine->assertViewHas('totalAmount', 200.00);
-        $resOnlyMine->assertDontSee('Aluguel Casa');
+        $resOnlyMine->assertViewHas('bills', function ($bills) {
+            return !$bills->contains(fn ($bill) => $bill->expense->title === 'Aluguel Casa');
+        });
     }
 
     /**
