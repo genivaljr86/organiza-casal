@@ -1,11 +1,17 @@
 <?php
 
 use App\Core\Controllers\ProfileController;
+use App\Core\Controllers\NotificationController;
 use App\Modules\Finance\Controllers\BillController;
 use App\Modules\Finance\Controllers\SimulatorController;
 use App\Modules\Finance\Controllers\IncomeController;
 use App\Modules\Planning\Controllers\PlanningController;
 use Illuminate\Support\Facades\Route;
+
+
+// Core: Notificações
+Route::post('/notificacoes/marcar-vistas', [NotificationController::class, 'markSeen'])->name('notifications.mark-seen');
+Route::get('/notificacoes/{notification}/abrir', [NotificationController::class, 'open'])->name('notifications.open');
 
 // Core: Seleção e gestão de perfis
 Route::get('/', [ProfileController::class, 'index'])->name('profiles.index');

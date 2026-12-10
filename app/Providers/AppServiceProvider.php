@@ -28,5 +28,13 @@ class AppServiceProvider extends ServiceProvider
 
         Bill::observe(BillObserver::class);
         Expense::observe(ExpenseObserver::class);
+
+        \Illuminate\Support\Facades\View::composer('layouts.app', function ($view) {
+            $profileId = (int) session('active_profile_id');
+            if ($profileId > 0) {
+                $feed = app(\App\Core\Services\NotificationCenterService::class)->getFeedForProfile($profileId);
+                $view->with('notificationFeed', $feed);
+            }
+        });
     }
 }

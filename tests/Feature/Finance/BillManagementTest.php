@@ -105,7 +105,9 @@ class BillManagementTest extends TestCase
             ->get(route('finance.bills.index', ['scope' => 'only_mine']));
         $resOnlyMine->assertStatus(200);
         $resOnlyMine->assertViewHas('totalAmount', 200.00);
-        $resOnlyMine->assertDontSee('Aluguel Casa');
+        $resOnlyMine->assertViewHas('bills', function ($bills) {
+            return !$bills->contains(fn ($bill) => $bill->expense->title === 'Aluguel Casa');
+        });
     }
 
     /**
@@ -161,7 +163,7 @@ class BillManagementTest extends TestCase
 
         // Atualiza valor real da fatura variável com vírgula (rota PUT)
         $updateResponse = $this->withSession(['active_profile_id' => $this->genival->id])
-            ->put(route('finance.bills.update-amount', $bill), [
+            ->put(route('finance.bills.update-details', $bill), [
                 'amount' => '210,40',
                 'update_base' => '1',
             ]);
