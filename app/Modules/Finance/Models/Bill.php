@@ -35,6 +35,7 @@ class Bill extends Model
         'paid_at',
         'paid_by_profile_id',
         'google_event_id',
+        'notes',
     ];
 
     protected $casts = [

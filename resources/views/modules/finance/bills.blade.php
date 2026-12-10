@@ -240,13 +240,20 @@
 
                             <!-- Título e Parcela -->
                             <td>
-                                <div class="fw-medium text-white">
+                                <button type="button"
+                                        onclick="openBillDetailModal({{ $bill->id }})"
+                                        class="btn btn-link p-0 text-start fw-medium text-white text-decoration-none link-info">
                                     {{ $bill->expense->title }}
                                     @if($bill->installment_label)
                                         <span class="badge bg-secondary ms-1">{{ $bill->installment_label }}</span>
                                     @endif
+                                    @if($bill->notes || $bill->expense->notes)
+                                        <i class="bi bi-sticky-fill text-info ms-1 small" title="Possui observações"></i>
+                                    @endif
+                                </button>
+                                <div>
+                                    <small class="text-secondary">{{ $bill->expense->category }}</small>
                                 </div>
-                                <small class="text-secondary">{{ $bill->expense->category }}</small>
                             </td>
 
                             <!-- Etiqueta Colorida do Dono -->
@@ -314,12 +321,11 @@
                                     </button>
                                 </form>
 
-                                <!-- Botão Editar Valor (ideal para contas variáveis!) -->
+                                <!-- Botão Editar / Detalhes da Fatura -->
                                 <button type="button"
+                                        onclick="openBillDetailModal({{ $bill->id }})"
                                         class="btn btn-sm {{ $bill->status === 'needs_review' ? 'btn-info' : 'btn-outline-secondary' }}"
-                                        data-bs-toggle="modal"
-                                        data-bs-target="#editAmountModal-{{ $bill->id }}"
-                                        title="Ajustar valor deste mês">
+                                        title="Detalhes, notas e valor deste mês">
                                     <i class="bi bi-pencil"></i>
                                 </button>
 
@@ -334,48 +340,6 @@
                                 </form>
                             </td>
                         </tr>
-
-                        <!-- Modal para Editar Valor da Fatura (Conta Variável) -->
-                        <div class="modal fade" id="editAmountModal-{{ $bill->id }}" tabindex="-1" aria-hidden="true">
-                            <div class="modal-dialog modal-dialog-centered modal-sm">
-                                <div class="modal-content bg-dark border-secondary">
-                                    <form action="{{ route('finance.bills.update-amount', $bill) }}" method="POST">
-                                        @csrf
-                                        @method('PUT')
-                                        <div class="modal-header border-secondary">
-                                            <h6 class="modal-title">Valor: {{ $bill->expense->title }}</h6>
-                                            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                                        </div>
-                                        <div class="modal-body">
-                                            <div class="mb-3">
-                                                <label class="form-label small">Valor exato deste mês (R$)</label>
-                                                <input type="number" step="0.01" name="amount"
-                                                    class="form-control @if(session('failed_bill_id') == $bill->id && $errors->editBill->has('amount')) is-invalid @endif"
-                                                    value="{{ session('failed_bill_id') == $bill->id ? old('amount') : $bill->amount }}"
-                                                    required autofocus>
-                                                @if(session('failed_bill_id') == $bill->id)
-                                                    @error('amount', 'editBill')
-                                                        <div class="invalid-feedback">{{ $message }}</div>
-                                                    @enderror
-                                                @endif
-                                            </div>
-                                            @if($bill->expense->type !== 'installment')
-                                                <div class="form-check">
-                                                    <input class="form-check-input" type="checkbox" name="update_base" value="1" id="updateBase-{{ $bill->id }}"
-                                                        {{ session('failed_bill_id') == $bill->id && old('update_base') ? 'checked' : '' }}>
-                                                    <label class="form-check-label small text-secondary" for="updateBase-{{ $bill->id }}">
-                                                        Usar este valor como base para os próximos meses
-                                                    </label>
-                                                </div>
-                                            @endif
-                                        </div>
-                                        <div class="modal-footer border-secondary">
-                                            <button type="submit" class="btn btn-primary btn-sm w-100">Salvar Valor</button>
-                                        </div>
-                                    </form>
-                                </div>
-                            </div>
-                        </div>
                     @endforeach
                 </tbody>
             </table>
@@ -614,6 +578,15 @@
                             @enderror
                         </div>
                     </div>
+                    <div class="mb-2">
+                        <label class="form-label">Observações Gerais da Conta (Opcional)</label>
+                        <textarea name="notes" rows="2"
+                                  class="form-control @error('notes', 'createExpense') is-invalid @enderror"
+                                  placeholder="Ex: Débito automático, login da fatura, detalhes do parcelamento...">{{ old('notes') }}</textarea>
+                        @error('notes', 'createExpense')
+                            <div class="invalid-feedback">{{ $message }}</div>
+                        @enderror
+                    </div>
                 </div>
                 <div class="modal-footer border-secondary">
                     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
@@ -737,19 +710,205 @@
             new bootstrap.Modal(document.getElementById('newIncomeModal')).show();
         @endif
 
-        @if($errors->editBill->any() && session('failed_bill_id'))
-            const editModalEl = document.getElementById('editAmountModal-{{ session('failed_bill_id') }}');
-            if (editModalEl) {
-                new bootstrap.Modal(editModalEl).show();
-            }
-        @endif
-
         @if($errors->adjustIncome->any() && session('failed_income_id'))
             const adjustModalEl = document.getElementById('adjustIncomeModal-{{ session('failed_income_id') }}');
             if (adjustModalEl) {
                 new bootstrap.Modal(adjustModalEl).show();
             }
         @endif
+    });
+</script>
+
+<!-- Modal Único: Detalhes, Notas e Ações da Fatura -->
+<div class="modal fade" id="billDetailModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content bg-dark border-secondary text-light">
+            <div class="modal-header border-secondary">
+                <div>
+                    <div class="d-flex align-items-center gap-2">
+                        <h5 class="modal-title mb-0 text-white" id="bdTitle">Carregando...</h5>
+                        <span class="badge bg-secondary d-none" id="bdInstallment"></span>
+                    </div>
+                    <div class="small text-secondary mt-1">
+                        <span id="bdCategory"></span> · <span id="bdType"></span>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+
+            <div class="modal-body">
+                <!-- Metadados rápidos -->
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-2 px-3 rounded-3 bg-black bg-opacity-25 border border-secondary-subtle mb-3 small">
+                    <div>
+                        <span class="text-secondary">Vencimento:</span>
+                        <strong class="ms-1" id="bdDueDate"></strong>
+                        <span class="badge ms-1 d-none" id="bdDueBadge"></span>
+                    </div>
+                    <div>
+                        <span class="badge rounded-pill" id="bdOwnerBadge"></span>
+                    </div>
+                </div>
+
+                <!-- Status de pagamento -->
+                <div class="alert py-2 px-3 small mb-3 d-flex justify-content-between align-items-center" id="bdStatusBox">
+                    <span id="bdStatusText"></span>
+                    <form id="bdTogglePayForm" method="POST" class="m-0">
+                        @csrf
+                        <button type="submit" class="btn btn-sm" id="bdTogglePayBtn"></button>
+                    </form>
+                </div>
+
+                <!-- Formulário de Edição de Valor e Notas -->
+                <form id="bdUpdateForm" method="POST">
+                    @csrf
+                    @method('PUT')
+
+                    <div class="mb-3">
+                        <label class="form-label small text-secondary">Valor desta fatura (R$)</label>
+                        <input type="number" step="0.01" name="amount" id="bdAmount" class="form-control" required>
+                        <div class="form-check mt-1 d-none" id="bdUpdateBaseWrapper">
+                            <input class="form-check-input" type="checkbox" name="update_base" value="1" id="bdUpdateBase">
+                            <label class="form-check-label small text-secondary" for="bdUpdateBase">
+                                Atualizar também o valor base para os próximos meses
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label small text-secondary">
+                            <i class="bi bi-receipt me-1 text-info"></i>Notas desta fatura (mês específico)
+                        </label>
+                        <textarea name="bill_notes" id="bdBillNotes" rows="2" class="form-control"
+                                  placeholder="Ex: Consumo mais alto pelo ar-condicionado, pago via PIX..."></textarea>
+                    </div>
+
+                    <div class="mb-2">
+                        <label class="form-label small text-secondary">
+                            <i class="bi bi-journal-text me-1 text-warning"></i>Observações gerais da conta (todas as parcelas/meses)
+                        </label>
+                        <textarea name="expense_notes" id="bdExpenseNotes" rows="2" class="form-control"
+                                  placeholder="Ex: Portal de acesso, número do contrato, dia de fechamento..."></textarea>
+                    </div>
+                </form>
+            </div>
+
+            <div class="modal-footer border-secondary justify-content-between">
+                <form id="bdDestroyForm" method="POST"
+                      onsubmit="return confirm('Excluir esta despesa removerá todas as parcelas/faturas ligadas a ela. Confirma?')">
+                    @csrf
+                    @method('DELETE')
+                    <button type="submit" class="btn btn-sm btn-outline-danger">
+                        <i class="bi bi-trash me-1"></i>Excluir Conta
+                    </button>
+                </form>
+
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Fechar</button>
+                    <button type="submit" form="bdUpdateForm" class="btn btn-sm btn-primary fw-medium">
+                        <i class="bi bi-check2-circle me-1"></i>Salvar Alterações
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    async function openBillDetailModal(billId) {
+        const modalEl = document.getElementById('billDetailModal');
+        const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+
+        document.getElementById('bdTitle').textContent = 'Carregando...';
+        modal.show();
+
+        try {
+            const response = await fetch(`{{ url('/financas/faturas') }}/${billId}`, {
+                headers: { 'Accept': 'application/json' }
+            });
+
+            if (!response.ok) throw new Error('Falha ao carregar fatura');
+            const data = await response.json();
+
+            document.getElementById('bdTitle').textContent = data.title;
+            document.getElementById('bdCategory').textContent = data.category;
+            document.getElementById('bdType').textContent = data.type_label;
+
+            const instEl = document.getElementById('bdInstallment');
+            if (data.installment_label) {
+                instEl.textContent = data.installment_label;
+                instEl.classList.remove('d-none');
+            } else {
+                instEl.classList.add('d-none');
+            }
+
+            const dueEl = document.getElementById('bdDueDate');
+            dueEl.textContent = data.due_date_formatted;
+            dueEl.className = 'ms-1 fw-semibold ' + (data.is_overdue ? 'text-danger' : (data.is_due_soon ? 'text-warning' : 'text-white'));
+
+            const dueBadge = document.getElementById('bdDueBadge');
+            if (data.is_overdue) {
+                dueBadge.textContent = 'Atrasada';
+                dueBadge.className = 'badge bg-danger ms-1';
+            } else if (data.is_due_soon) {
+                dueBadge.textContent = 'Vence em breve';
+                dueBadge.className = 'badge bg-warning text-dark ms-1';
+            } else {
+                dueBadge.className = 'badge ms-1 d-none';
+            }
+
+            const ownerBadge = document.getElementById('bdOwnerBadge');
+            ownerBadge.textContent = data.owner_name;
+            ownerBadge.style.backgroundColor = data.owner_color;
+            ownerBadge.style.color = '#fff';
+
+            const statusBox = document.getElementById('bdStatusBox');
+            const statusText = document.getElementById('bdStatusText');
+            const toggleBtn = document.getElementById('bdTogglePayBtn');
+
+            if (data.status === 'paid') {
+                statusBox.className = 'alert alert-success py-2 px-3 small mb-3 d-flex justify-content-between align-items-center';
+                statusText.innerHTML = `<i class="bi bi-check-circle-fill me-1"></i>Pago${data.paid_by_name ? ' por <strong>' + data.paid_by_name + '</strong>' : ''}${data.paid_at_formatted ? ' em ' + data.paid_at_formatted : ''}`;
+                toggleBtn.className = 'btn btn-sm btn-outline-light';
+                toggleBtn.innerHTML = '<i class="bi bi-arrow-counterclockwise me-1"></i>Desfazer';
+            } else {
+                statusBox.className = 'alert alert-secondary py-2 px-3 small mb-3 d-flex justify-content-between align-items-center';
+                statusText.innerHTML = data.status === 'needs_review'
+                    ? '<i class="bi bi-pencil-square me-1 text-info"></i>Aguardando confirmação de valor'
+                    : '<i class="bi bi-hourglass-split me-1"></i>Pendente de pagamento';
+                toggleBtn.className = 'btn btn-sm btn-success';
+                toggleBtn.innerHTML = '<i class="bi bi-check-lg me-1"></i>Marcar Paga';
+            }
+
+            document.getElementById('bdAmount').value = data.amount;
+            document.getElementById('bdBillNotes').value = data.bill_notes;
+            document.getElementById('bdExpenseNotes').value = data.expense_notes;
+            document.getElementById('bdUpdateBase').checked = false;
+
+            const updateBaseWrapper = document.getElementById('bdUpdateBaseWrapper');
+            if (data.type !== 'installment') {
+                updateBaseWrapper.classList.remove('d-none');
+            } else {
+                updateBaseWrapper.classList.add('d-none');
+            }
+
+            document.getElementById('bdUpdateForm').action = data.update_url;
+            document.getElementById('bdTogglePayForm').action = data.toggle_pay_url;
+            document.getElementById('bdDestroyForm').action = data.destroy_expense_url;
+        } catch (error) {
+            document.getElementById('bdTitle').textContent = 'Erro ao carregar detalhes';
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        const params = new URLSearchParams(window.location.search);
+        const billId = params.get('bill');
+        if (billId) {
+            openBillDetailModal(billId);
+            // Limpa o parâmetro da URL para não reabrir se o usuário recarregar manualmente
+            params.delete('bill');
+            const cleanUrl = window.location.pathname + (params.toString() ? '?' + params.toString() : '');
+            window.history.replaceState({}, '', cleanUrl);
+        }
     });
 </script>
 @endsection

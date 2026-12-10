@@ -17,8 +17,9 @@ Route::prefix('financas')->name('finance.')->group(function () {
     // Controle de Contas e Receitas Mensais
     Route::get('/contas', [BillController::class, 'index'])->name('bills.index');
     Route::post('/despesas', [BillController::class, 'storeExpense'])->name('expenses.store');
+    Route::get('/faturas/{bill}', [BillController::class, 'showBill'])->name('bills.show');
+    Route::put('/faturas/{bill}/detalhes', [BillController::class, 'updateDetails'])->name('bills.update-details');
     Route::post('/faturas/{bill}/pagar', [BillController::class, 'togglePay'])->name('bills.toggle-pay');
-    Route::put('/faturas/{bill}/valor', [BillController::class, 'updateAmount'])->name('bills.update-amount');
     Route::delete('/despesas/{expense}', [BillController::class, 'destroyExpense'])->name('expenses.destroy');
 
     // Simulador de Impacto Futuro
