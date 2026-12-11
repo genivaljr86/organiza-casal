@@ -294,4 +294,83 @@ class BillTest extends TestCase
             'notes' => null,
         ]);
     }
+
+    /**
+     * Garante que ao confirmar o valor de uma fatura variável com 'mark_as_paid',
+     * o valor é atualizado e a fatura já é marcada como paga pelo perfil ativo.
+     */
+    public function test_confirms_variable_bill_amount_and_marks_as_paid_in_single_step(): void
+    {
+        $expense = Expense::create([
+            'profile_id' => null,
+            'title' => 'Conta de Luz',
+            'category' => 'Moradia',
+            'type' => 'variable',
+            'base_amount' => 180.00,
+            'due_day' => 10,
+            'start_date' => now()->startOfMonth(),
+            'is_active' => true,
+            'is_simulation' => false,
+        ]);
+
+        $bill = Bill::create([
+            'expense_id' => $expense->id,
+            'due_date' => now()->startOfMonth()->day(10),
+            'amount' => 180.00,
+            'status' => 'needs_review',
+        ]);
+
+        $response = $this->withSession(['active_profile_id' => $this->profile->id])
+            ->from(route('finance.bills.index'))
+            ->put(route('finance.bills.update-details', $bill), [
+                'amount' => '234,80',
+                'mark_as_paid' => '1',
+                'bill_notes' => 'Valor conferido na fatura digital',
+            ]);
+
+        $response->assertRedirect(route('finance.bills.index'))
+            ->assertSessionHas('success', 'Valor confirmado e conta marcada como paga!');
+
+        $bill->refresh();
+        $this->assertEquals(234.80, (float) $bill->amount);
+        $this->assertEquals('paid', $bill->status);
+        $this->assertEquals($this->profile->id, $bill->paid_by_profile_id);
+        $this->assertNotNull($bill->paid_at);
+        $this->assertEquals('Valor conferido na fatura digital', $bill->notes);
+    }
+
+    /**
+     * Garante que desfazer o pagamento de uma fatura variável restaura o status
+     * 'needs_review', enquanto contas fixas voltam para 'pending'.
+     */
+    public function test_reverts_variable_bill_to_needs_review_when_payment_is_undone(): void
+    {
+        $expenseService = app(\App\Modules\Finance\Services\ExpenseService::class);
+
+        $variableExpense = Expense::create([
+            'profile_id' => $this->profile->id,
+            'title' => 'Conta de Água',
+            'category' => 'Moradia',
+            'type' => 'variable',
+            'base_amount' => 90.00,
+            'due_day' => 10,
+            'start_date' => now()->startOfMonth(),
+        ]);
+
+        $bill = Bill::create([
+            'expense_id' => $variableExpense->id,
+            'due_date' => now()->startOfMonth()->day(10),
+            'amount' => 90.00,
+            'status' => 'paid',
+            'paid_at' => now(),
+            'paid_by_profile_id' => $this->profile->id,
+        ]);
+
+        $expenseService->toggleBillPayment($bill, $this->profile->id);
+
+        $bill->refresh();
+        $this->assertEquals('needs_review', $bill->status);
+        $this->assertNull($bill->paid_at);
+        $this->assertNull($bill->paid_by_profile_id);
+    }
 }

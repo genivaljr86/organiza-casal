@@ -181,8 +181,10 @@ class ExpenseService
     public function toggleBillPayment(Bill $bill, int $profileId): Bill
     {
         if ($bill->status === 'paid') {
+            $bill->loadMissing('expense');
+
             $bill->update([
-                'status' => $bill->expense->type === 'variable' && $bill->amount == 0 ? 'needs_review' : 'pending',
+                'status' => $bill->expense->type === 'variable' ? 'needs_review' : 'pending',
                 'paid_at' => null,
                 'paid_by_profile_id' => null,
             ]);
