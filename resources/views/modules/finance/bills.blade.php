@@ -340,7 +340,7 @@
 
                                 <!-- Botão Excluir Despesa -->
                                 <form action="{{ route('finance.expenses.destroy', $bill->expense) }}" method="POST" class="d-inline"
-                                      onsubmit="return confirm('Excluir esta despesa removerá todas as parcelas/faturas ligadas a ela. Confirma?')">
+                                        data-confirm="Excluir esta despesa removerá todas as parcelas/faturas ligadas a ela. Confirma?">
                                     @csrf
                                     @method('DELETE')
                                     <button type="submit" class="btn btn-sm btn-outline-danger" title="Excluir despesa">
@@ -427,7 +427,8 @@
                                 @endif
 
                                 <form action="{{ route('finance.incomes.destroy', $income) }}" method="POST" class="d-inline"
-                                      onsubmit="return confirm('{{ $income->type === 'fixed' ? 'Encerrar esta receita fixa a partir de ' . $currentMonth->translatedFormat('M/Y') . ' (mantendo meses anteriores)?' : 'Remover esta receita extra?' }}')">
+                                        data-confirm="{{ $income->type === 'fixed' ? 'Encerrar esta receita fixa a partir de ' . $currentMonth->translatedFormat('M/Y') . ' (mantendo meses anteriores)?' : 'Remover esta receita extra?' }}"
+                                        data-confirm-label="{{ $income->type === 'fixed' ? 'Encerrar' : 'Remover' }}">
                                     @csrf
                                     @method('DELETE')
                                     <input type="hidden" name="stop_month" value="{{ $currentMonth->format('Y-m') }}">

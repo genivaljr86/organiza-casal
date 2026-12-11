@@ -225,7 +225,7 @@
     <x-slot:footer>
         <div class="w-100 d-flex flex-wrap justify-content-between align-items-center gap-2">
             <form action="{{ route('planning.tasks.destroy', $task) }}" method="POST"
-                  onsubmit="return confirm('Excluir esta tarefa permanentemente?')">
+                  data-confirm="Excluir esta tarefa permanentemente?">
                 @csrf
                 @method('DELETE')
                 <button type="submit" class="btn btn-sm btn-outline-danger">
@@ -393,7 +393,7 @@
             },
 
             async deleteSubtask(sub) {
-                if (!confirm('Remover este item do checklist?')) return;
+                if (!await window.confirmAction('Remover este item do checklist?', { label: 'Remover' })) return;
 
                 try {
                     const res = await fetch(sub.destroy_url, {

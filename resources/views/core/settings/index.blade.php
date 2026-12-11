@@ -59,14 +59,15 @@
                     </div>
 
                     @if($hasCredentials)
-                        <form action="{{ route('settings.google-calendar.remove-json') }}" method="POST"
-                              onsubmit="return confirm('Remover o arquivo JSON da Service Account? A sincronização com a agenda será pausada.');">
-                            @csrf
-                            @method('DELETE')
-                            <button type="submit" class="btn btn-sm btn-outline-danger">
-                                <i class="bi bi-trash me-1"></i>Remover JSON
-                            </button>
-                        </form>
+                        <<form action="{{ route('settings.google-calendar.remove-json') }}" method="POST"
+                            data-confirm="Remover o arquivo JSON da Service Account? A sincronização com a agenda será pausada."
+                            data-confirm-label="Remover JSON">
+                        @csrf
+                        @method('DELETE')
+                        <button type="submit" class="btn btn-sm btn-outline-danger">
+                            <i class="bi bi-trash me-1"></i>Remover JSON
+                        </button>
+                    </form>
                     @endif
                 </div>
             </div>
