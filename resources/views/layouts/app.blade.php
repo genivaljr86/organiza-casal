@@ -327,6 +327,7 @@
         return result.replace(/\r?\n/g, '<br>');
     };
 </script>
+    <x-confirm-modal />
     @stack('scripts')
 </body>
 </html>

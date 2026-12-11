@@ -51,7 +51,7 @@
 
                             <div class="d-flex gap-1 flex-shrink-0">
                                 <form action="{{ route('finance.simulator.promote', $sim) }}" method="POST"
-                                      onsubmit="return confirm('Efetivar esta compra e lançá-la nas contas reais da casa?')">
+                                      data-confirm="Efetivar esta compra e lançá-la nas contas reais da casa?">
                                     @csrf
                                     <button type="submit" class="btn btn-sm btn-success" title="Efetivar compra (transformar em conta real)">
                                         <i class="bi bi-check-circle me-1"></i>Efetivar

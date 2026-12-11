@@ -188,8 +188,13 @@
                         <button type="submit" name="launch_as_real" value="0" class="btn btn-primary w-100 fw-medium">
                             <i class="bi bi-bookmark-plus me-1"></i> Salvar Cenário na Projeção
                         </button>
-                        <button type="submit" name="launch_as_real" value="1" class="btn btn-outline-success w-100 fw-medium"
-                                onclick="return confirm('Lançar esta compra diretamente nas contas reais?')">
+                        <button type="submit"
+                                name="launch_as_real"
+                                value="1"
+                                class="btn btn-outline-success w-100 fw-medium"
+                                data-confirm="Lançar esta compra diretamente nas contas reais?"
+                                data-confirm-label="Lançar Conta"
+                                data-confirm-variant="success">
                             <i class="bi bi-check2-circle me-1"></i> Lançar Direto nas Contas Reais
                         </button>
                     @endif

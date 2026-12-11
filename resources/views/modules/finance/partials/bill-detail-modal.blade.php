@@ -83,7 +83,7 @@
     <x-slot:footer>
         <div class="w-100 d-flex justify-content-between align-items-center">
             <form id="bdDestroyForm" method="POST"
-                  onsubmit="return confirm('Excluir esta conta e todas as suas parcelas pendentes?');">
+                    data-confirm="Excluir esta despesa removerá todas as parcelas/faturas ligadas a ela. Confirma?">
                 @csrf
                 @method('DELETE')
                 <button type="submit" class="btn btn-sm btn-outline-danger">

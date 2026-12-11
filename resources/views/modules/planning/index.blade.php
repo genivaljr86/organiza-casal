@@ -209,7 +209,7 @@
                         <li><hr class="dropdown-divider border-secondary"></li>
                         <li>
                             <form action="{{ route('planning.boards.destroy', $activeBoard) }}" method="POST"
-                                  onsubmit="return confirm('Excluir este quadro apagará todas as tarefas e subtarefas dele. Confirma?')">
+                                  data-confirm="Excluir este quadro apagará todas as tarefas e subtarefas dele. Confirma?">
                                 @csrf
                                 @method('DELETE')
                                 <button type="submit" class="dropdown-item text-danger">
