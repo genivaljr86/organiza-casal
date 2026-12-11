@@ -209,6 +209,7 @@ class BillController extends Controller
         $data = $request->validate([
             'amount' => 'required|numeric|min:0',
             'update_base' => 'nullable|boolean',
+            'mark_as_paid' => 'nullable|boolean',
             'bill_notes' => 'nullable|string|max:1000',
             'expense_notes' => 'nullable|string|max:500',
         ], [
@@ -230,6 +231,16 @@ class BillController extends Controller
         $bill->expense->update([
             'notes' => $data['expense_notes'] ?? null,
         ]);
+
+        // Caso o usuário tenha confirmado o valor já solicitando a baixa (fluxo de conta variável)
+        if (!empty($data['mark_as_paid']) && $bill->status !== 'paid') {
+            $activeProfileId = session('active_profile_id');
+            if ($activeProfileId) {
+                $this->expenseService->toggleBillPayment($bill, $activeProfileId);
+            }
+
+            return back()->with('success', 'Valor confirmado e conta marcada como paga!');
+        }
 
         return back()->with('success', 'Detalhes da conta atualizados!');
     }

@@ -312,14 +312,23 @@
                             <!-- Ações -->
                             <td class="text-end pe-3 text-nowrap">
                                 <!-- Botão Pagar / Desfazer -->
-                                <form action="{{ route('finance.bills.toggle-pay', $bill) }}" method="POST" class="d-inline">
-                                    @csrf
-                                    <button type="submit"
-                                            class="btn btn-sm {{ $bill->status === 'paid' ? 'btn-outline-secondary' : 'btn-success' }}"
-                                            title="{{ $bill->status === 'paid' ? 'Desfazer pagamento' : 'Marcar como paga' }}">
-                                        <i class="bi {{ $bill->status === 'paid' ? 'bi-arrow-counterclockwise' : 'bi-check-lg' }}"></i>
+                                @if($bill->status === 'needs_review')
+                                    <button type="button"
+                                            onclick="openBillDetailModal({{ $bill->id }}, { confirmPayment: true })"
+                                            class="btn btn-sm btn-success"
+                                            title="Confirmar valor variável antes de pagar">
+                                        <i class="bi bi-check-lg"></i>
                                     </button>
-                                </form>
+                                @else
+                                    <form action="{{ route('finance.bills.toggle-pay', $bill) }}" method="POST" class="d-inline">
+                                        @csrf
+                                        <button type="submit"
+                                                class="btn btn-sm {{ $bill->status === 'paid' ? 'btn-outline-secondary' : 'btn-success' }}"
+                                                title="{{ $bill->status === 'paid' ? 'Desfazer pagamento' : 'Marcar como paga' }}">
+                                            <i class="bi {{ $bill->status === 'paid' ? 'bi-arrow-counterclockwise' : 'bi-check-lg' }}"></i>
+                                        </button>
+                                    </form>
+                                @endif
 
                                 <!-- Botão Editar / Detalhes da Fatura -->
                                 <button type="button"
@@ -758,10 +767,18 @@
                     </form>
                 </div>
 
+                <!-- Aviso visual quando aberto via botão de Pagar em conta variável (needs_review) -->
+                <div class="alert alert-info py-2 px-3 small mb-3 d-none" id="bdReviewPayBanner">
+                    <i class="bi bi-info-circle-fill me-1"></i>
+                    <strong>Conta variável:</strong> confira ou ajuste o valor exato deste mês antes de concluir o pagamento.
+                </div>
+
                 <!-- Formulário de Edição de Valor e Notas -->
                 <form id="bdUpdateForm" method="POST">
                     @csrf
                     @method('PUT')
+
+                    <input type="hidden" name="mark_as_paid" id="bdMarkAsPaid" value="0">
 
                     <div class="mb-3">
                         <label class="form-label small text-secondary">Valor desta fatura (R$)</label>
@@ -804,17 +821,18 @@
 
                 <div class="d-flex gap-2">
                     <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Fechar</button>
-                    <button type="submit" form="bdUpdateForm" class="btn btn-sm btn-primary fw-medium">
+                    <button type="submit" form="bdUpdateForm" class="btn btn-sm btn-primary fw-medium" id="bdSubmitBtn">
                         <i class="bi bi-check2-circle me-1"></i>Salvar Alterações
                     </button>
-                </div>
+             </div>
             </div>
         </div>
     </div>
 </div>
 
 <script>
-    async function openBillDetailModal(billId) {
+    async function openBillDetailModal(billId, options = {}) {
+        const confirmPayment = Boolean(options.confirmPayment);
         const modalEl = document.getElementById('billDetailModal');
         const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
 
@@ -889,6 +907,28 @@
                 updateBaseWrapper.classList.remove('d-none');
             } else {
                 updateBaseWrapper.classList.add('d-none');
+            }
+
+            const reviewBanner = document.getElementById('bdReviewPayBanner');
+            const markAsPaidInput = document.getElementById('bdMarkAsPaid');
+            const submitBtn = document.getElementById('bdSubmitBtn');
+            const amountInput = document.getElementById('bdAmount');
+
+            if (confirmPayment && data.status === 'needs_review') {
+                reviewBanner.classList.remove('d-none');
+                markAsPaidInput.value = '1';
+                submitBtn.className = 'btn btn-sm btn-success fw-medium';
+                submitBtn.innerHTML = '<i class="bi bi-check-lg me-1"></i>Confirmar Valor e Pagar';
+
+                setTimeout(() => {
+                    amountInput.focus();
+                    amountInput.select();
+                }, 250);
+            } else {
+                reviewBanner.classList.add('d-none');
+                markAsPaidInput.value = '0';
+                submitBtn.className = 'btn btn-sm btn-primary fw-medium';
+                submitBtn.innerHTML = '<i class="bi bi-check2-circle me-1"></i>Salvar Alterações';
             }
 
             document.getElementById('bdUpdateForm').action = data.update_url;
