@@ -217,4 +217,55 @@ class NotificationCenterTest extends TestCase
             'dedupe_key' => "bill_overdue_{$bill2->id}",
         ]);
     }
+
+    /**
+     * Garante que faturas com status 'needs_review' não geram notificações próprias
+     * de confirmação de valor, seguindo apenas as regras padrão de atraso ou vencimento próximo.
+     */
+    public function test_does_not_generate_separate_notifications_for_needs_review_bills(): void
+    {
+        $expense = Expense::create([
+            'profile_id' => $this->genival->id,
+            'title' => 'Conta de Água',
+            'category' => 'Moradia',
+            'type' => 'variable',
+            'base_amount' => 95.00,
+            'due_day' => 10,
+            'start_date' => now()->startOfMonth(),
+            'is_active' => true,
+            'is_simulation' => false,
+        ]);
+
+        // 1. Fatura variável futura (daqui a 15 dias) -> Nenhuma notificação
+        $futureReviewBill = Bill::create([
+            'expense_id' => $expense->id,
+            'due_date' => today()->addDays(15),
+            'amount' => 95.00,
+            'status' => 'needs_review',
+        ]);
+
+        // 2. Fatura variável atrasada -> Notifica apenas como 'overdue', sem 'bill_review_'
+        $overdueReviewBill = Bill::create([
+            'expense_id' => $expense->id,
+            'due_date' => today()->subDay(),
+            'amount' => 95.00,
+            'status' => 'needs_review',
+        ]);
+
+        $this->assertDatabaseMissing('profile_notifications', [
+            'profile_id' => $this->genival->id,
+            'type' => 'needs_review',
+        ]);
+
+        $this->assertDatabaseMissing('profile_notifications', [
+            'profile_id' => $this->genival->id,
+            'dedupe_key' => "bill_review_{$futureReviewBill->id}",
+        ]);
+
+        $this->assertDatabaseHas('profile_notifications', [
+            'profile_id' => $this->genival->id,
+            'dedupe_key' => "bill_overdue_{$overdueReviewBill->id}",
+            'type' => 'overdue',
+        ]);
+    }
 }

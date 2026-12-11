@@ -70,18 +70,6 @@ class NotificationCenterService
                         'action_url' => $actionUrl,
                         'payload' => ['bill_id' => $bill->id, 'amount' => (float) $bill->amount],
                     ]);
-                } elseif ($bill->status === 'needs_review') {
-                    $key = "bill_review_{$bill->id}";
-                    $activeKeys[] = $key;
-
-                    $this->upsertNotification($profile, $key, [
-                        'channel_source' => 'finance',
-                        'type' => 'needs_review',
-                        'title' => "Confirmar valor: {$titleWithParcel}",
-                        'body' => "Estimado {$amountFormatted} • Vence em {$bill->due_date->format('d/m')}",
-                        'action_url' => $actionUrl,
-                        'payload' => ['bill_id' => $bill->id, 'amount' => (float) $bill->amount],
-                    ]);
                 }
             }
 
