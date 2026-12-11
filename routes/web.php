@@ -2,12 +2,20 @@
 
 use App\Core\Controllers\ProfileController;
 use App\Core\Controllers\NotificationController;
+use App\Core\Controllers\SettingsController;
 use App\Modules\Finance\Controllers\BillController;
 use App\Modules\Finance\Controllers\SimulatorController;
 use App\Modules\Finance\Controllers\IncomeController;
 use App\Modules\Planning\Controllers\PlanningController;
 use Illuminate\Support\Facades\Route;
 
+// Core: Configurações
+Route::prefix('configuracoes')->name('settings.')->group(function () {
+    Route::get('/', [SettingsController::class, 'index'])->name('index');
+    Route::post('/google-calendar', [SettingsController::class, 'updateGoogleCalendar'])->name('google-calendar.update');
+    Route::post('/google-calendar/testar', [SettingsController::class, 'testGoogleCalendar'])->name('google-calendar.test');
+    Route::delete('/google-calendar/json', [SettingsController::class, 'removeServiceAccountJson'])->name('google-calendar.remove-json');
+});
 
 // Core: Notificações
 Route::post('/notificacoes/marcar-vistas', [NotificationController::class, 'markSeen'])->name('notifications.mark-seen');

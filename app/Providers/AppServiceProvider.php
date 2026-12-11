@@ -32,8 +32,15 @@ class AppServiceProvider extends ServiceProvider
         \Illuminate\Support\Facades\View::composer('layouts.app', function ($view) {
             $profileId = (int) session('active_profile_id');
             if ($profileId > 0) {
-                $feed = app(\App\Core\Services\NotificationCenterService::class)->getFeedForProfile($profileId);
-                $view->with('notificationFeed', $feed);
+                $activeProfile = \App\Core\Models\Profile::find($profileId);
+                if ($activeProfile) {
+                    $feed = app(\App\Core\Services\NotificationCenterService::class)->getFeedForProfile($profileId);
+
+                    $view->with([
+                        'activeProfile' => $activeProfile,
+                        'notificationFeed' => $feed,
+                    ]);
+                }
             }
         });
     }
