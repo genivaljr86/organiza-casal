@@ -64,8 +64,7 @@
                 <i class="bi bi-kanban me-1"></i> Planejamento
             </a>
         </div>
-
-        <!-- Perfil Ativo & Troca Rápida -->
+        
         <!-- Centro de Notificações + Perfil Ativo -->
         @if(isset($activeProfile))
             @php
@@ -203,6 +202,14 @@
                         </div>
                     </div>
                 </div>
+
+                <!-- Configurações Gerais -->
+                <a href="{{ route('settings.index') }}"
+                   class="btn btn-dark border {{ request()->routeIs('settings.*') ? 'border-primary text-primary' : 'border-secondary-subtle text-light' }} rounded-circle d-flex align-items-center justify-content-center"
+                   style="width: 38px; height: 38px;"
+                   title="Configurações Gerais">
+                    <i class="bi bi-gear-fill fs-6"></i>
+                </a>
 
                 <!-- Perfil Ativo & Troca Rápida -->
                 <div class="d-flex align-items-center gap-2">

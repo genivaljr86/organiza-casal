@@ -2,6 +2,7 @@
 
 namespace App\Core\Services;
 
+use App\Core\Models\SystemSetting;
 use App\Modules\Finance\Models\Bill;
 use Google\Client as GoogleClient;
 use Google\Service\Calendar as GoogleCalendar;
@@ -9,29 +10,67 @@ use Google\Service\Calendar\Event as GoogleEvent;
 use Google\Service\Calendar\EventDateTime;
 use Google\Service\Exception as GoogleServiceException;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Serviço centralizado de integração com o Google Agenda via Service Account.
- * Sincroniza faturas pendentes com eventos de dia inteiro na agenda compartilhada
- * e remove automaticamente o evento quando a fatura é paga ou descartada.
+ * Sincroniza faturas pendentes com eventos de dia inteiro na agenda compartilhada,
+ * cria o resumo diário de atrasadas e remove automaticamente eventos pagos/descartados.
  */
 class GoogleCalendarService
 {
+    /**
+     * Caminho relativo no disco 'local' (storage/app) onde o JSON da Service Account é armazenado.
+     */
+    public const CREDENTIALS_RELATIVE_PATH = 'private/google-service-account.json';
+
     protected ?GoogleCalendar $calendar = null;
 
     /**
-     * Verifica se a integração está habilitada e com credenciais válidas configuradas.
+     * Verifica se o arquivo JSON da Service Account e o ID da agenda estão configurados.
      */
     public function isConfigured(): bool
     {
-        if (!config('services.google_calendar.enabled')) {
-            return false;
+        return Storage::disk('local')->exists(self::CREDENTIALS_RELATIVE_PATH)
+            && !empty($this->getCalendarId());
+    }
+
+    /**
+     * Testa a conexão com a API do Google Calendar e retorna o nome da agenda configurada.
+     *
+     * @return array{ok: bool, message: string}
+     */
+    public function testConnection(): array
+    {
+        if (!$this->isConfigured()) {
+            return [
+                'ok' => false,
+                'message' => 'Envie o arquivo JSON da Service Account e informe o ID/URL da agenda antes de testar.',
+            ];
         }
 
-        $calendarId = config('services.google_calendar.calendar_id');
-        $credentialsPath = $this->resolveCredentialsPath();
+        try {
+            $this->resetClient();
+            $calendar = $this->client()->calendars->get((string) $this->getCalendarId());
 
-        return !empty($calendarId) && is_file($credentialsPath);
+            return [
+                'ok' => true,
+                'message' => "Conectado com sucesso à agenda: {$calendar->getSummary()}",
+            ];
+        } catch (\Throwable $e) {
+            return [
+                'ok' => false,
+                'message' => 'Falha ao conectar no Google Agenda: ' . $e->getMessage(),
+            ];
+        }
+    }
+
+    /**
+     * Limpa a instância em cache do cliente Google (útil após trocar o JSON na tela de configurações).
+     */
+    public function resetClient(): void
+    {
+        $this->calendar = null;
     }
 
     /**
@@ -54,7 +93,7 @@ class GoogleCalendarService
             return;
         }
 
-        $calendarId = (string) config('services.google_calendar.calendar_id');
+        $calendarId = (string) $this->getCalendarId();
         $eventData = $this->buildBillEvent($bill);
 
         try {
@@ -90,7 +129,7 @@ class GoogleCalendarService
             return;
         }
 
-        $calendarId = (string) config('services.google_calendar.calendar_id');
+        $calendarId = (string) $this->getCalendarId();
 
         try {
             $this->client()->events->delete($calendarId, $bill->google_event_id);
@@ -141,19 +180,16 @@ class GoogleCalendarService
             'description' => implode("\n", $descriptionLines),
             'start' => new EventDateTime(['date' => $startDate]),
             'end' => new EventDateTime(['date' => $endDate]),
-            // Cor 6 (Tangerina) se aguarda valor; Cor 11 (Tomate) se vence/atrasada; Cor 5 (Banana) padrão
+            // Cor 6 (Tangerina) se aguarda valor; Cor 5 (Banana) padrão
             'colorId' => $bill->status === 'needs_review' ? '6' : '5',
             'reminders' => [
-                'reminders' => [
                 'useDefault' => true,
-                'overrides' => null,
-            ],
             ],
         ]);
     }
 
     /**
-     * Instancia e autentica o cliente Google Calendar via Service Account.
+     * Instancia e autentica o cliente Google Calendar via Service Account armazenada.
      */
     protected function client(): GoogleCalendar
     {
@@ -172,17 +208,19 @@ class GoogleCalendarService
     }
 
     /**
-     * Resolve o caminho absoluto do JSON de credenciais (suporta caminho relativo à raiz do projeto).
+     * Retorna o Calendar ID salvo nas Configurações Gerais.
+     */
+    protected function getCalendarId(): ?string
+    {
+        return SystemSetting::getValue('google_calendar_id');
+    }
+
+    /**
+     * Resolve o caminho absoluto do JSON da Service Account no storage privado.
      */
     protected function resolveCredentialsPath(): string
     {
-        $path = (string) config('services.google_calendar.credentials_path');
-
-        if ($path !== '' && !str_starts_with($path, '/')) {
-            return base_path($path);
-        }
-
-        return $path;
+        return Storage::disk('local')->path(self::CREDENTIALS_RELATIVE_PATH);
     }
 
     /**
@@ -206,7 +244,7 @@ class GoogleCalendarService
             return false;
         }
 
-        $calendarId = (string) config('services.google_calendar.calendar_id');
+        $calendarId = (string) $this->getCalendarId();
         // Apenas caracteres base32hex (a-v e 0-9) exigidos pela API do Google Calendar
         $eventId = $this->overdueSummaryEventId(now());
 
@@ -272,7 +310,7 @@ class GoogleCalendarService
      */
     protected function deleteOverdueSummaryForDate(\Illuminate\Support\Carbon $date): void
     {
-        $calendarId = (string) config('services.google_calendar.calendar_id');
+        $calendarId = (string) $this->getCalendarId();
         $eventId = $this->overdueSummaryEventId($date);
 
         try {
@@ -294,6 +332,4 @@ class GoogleCalendarService
     {
         return 'ocatrasadas' . $date->format('Ymd');
     }
-
-    
 }
