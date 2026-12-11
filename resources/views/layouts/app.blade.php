@@ -327,5 +327,6 @@
         return result.replace(/\r?\n/g, '<br>');
     };
 </script>
+    @stack('scripts')
 </body>
 </html>
