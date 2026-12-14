@@ -15,6 +15,8 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\View\View;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 /**
  * Controlador principal do módulo de Planejamento de Tarefas (Kanban).
@@ -375,5 +377,39 @@ class PlanningController extends Controller
             'total' => $task->subtasks()->count(),
             'completed' => $task->subtasks()->where('is_completed', true)->count(),
         ];
+    }
+
+    /**
+     * Persiste a ordem vertical das tarefas na coluna de destino (suporta reordenar
+     * na mesma coluna ou mover entre colunas já na posição exata onde foi solto).
+     */
+    public function reorderTasks(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'board_id' => 'required|integer|exists:planning_boards,id',
+            'task_id' => 'required|integer|exists:planning_tasks,id',
+            'status' => ['required', 'string', Rule::in(['not_started', 'in_progress', 'completed'])],
+            'task_ids' => 'required|array|min:1',
+            'task_ids.*' => 'integer|exists:planning_tasks,id',
+        ]);
+
+        DB::transaction(function () use ($data) {
+            // Garante que o status da tarefa movida foi atualizado caso tenha trocado de coluna
+            Task::where('id', $data['task_id'])
+                ->where('board_id', $data['board_id'])
+                ->update(['status' => $data['status']]);
+
+            // Persiste a ordem exata da coluna de destino
+            foreach ($data['task_ids'] as $index => $id) {
+                Task::where('id', $id)
+                    ->where('board_id', $data['board_id'])
+                    ->update([
+                        'status' => $data['status'],
+                        'position' => $index + 1,
+                    ]);
+            }
+        });
+
+        return response()->json(['ok' => true]);
     }
 }

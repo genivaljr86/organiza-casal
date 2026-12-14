@@ -63,6 +63,7 @@ Route::prefix('planejamento')->name('planning.')->group(function () {
     Route::put('/tarefas/{task}', [PlanningController::class, 'updateTask'])->name('tasks.update');
     Route::post('/tarefas/{task}/mover', [PlanningController::class, 'moveTask'])->name('tasks.move');
     Route::delete('/tarefas/{task}', [PlanningController::class, 'destroyTask'])->name('tasks.destroy');
+    Route::patch('/tarefas/reordenar', [PlanningController::class, 'reorderTasks'])->name('tasks.reorder');
 
     // Subtarefas
     Route::post('/tarefas/{task}/subtarefas', [PlanningController::class, 'storeSubtask'])->name('subtasks.store');
