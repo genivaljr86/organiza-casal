@@ -153,36 +153,42 @@
     @endif
 </div>
 
-<!-- 3. Cards de Resumo Financeiro -->
-<div class="row g-3 mb-4">
-    <div class="col-6 col-xl-3">
-        <div class="card-dark p-3 h-100">
-            <div class="text-secondary small text-uppercase fw-semibold mb-1">Receitas no Mês</div>
-            <div class="h4 mb-0 fw-bold text-info">R$ {{ number_format($totalIncome, 2, ',', '.') }}</div>
+<!-- 3. Barra Compacta de Resumo Financeiro -->
+<div class="card-dark px-3 py-2 mb-4">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+        <!-- Receitas -->
+        <div class="d-flex align-items-baseline gap-2">
+            <span class="text-secondary small text-uppercase fw-semibold">Receitas:</span>
+            <span class="fw-bold text-info">R$ {{ number_format($totalIncome, 2, ',', '.') }}</span>
         </div>
-    </div>
-    <div class="col-6 col-xl-3">
-        <div class="card-dark p-3 h-100">
-            <div class="text-secondary small text-uppercase fw-semibold mb-1">Total de Contas</div>
-            <div class="h4 mb-0 fw-bold text-white">R$ {{ number_format($totalAmount, 2, ',', '.') }}</div>
-            <div class="small text-secondary mt-1" style="font-size: 0.78rem;">
-                Pago: <span class="text-success fw-medium">R$ {{ number_format($paidAmount, 2, ',', '.') }}</span> ·
-                Falta: <span class="text-warning fw-medium">R$ {{ number_format($pendingAmount, 2, ',', '.') }}</span>
-            </div>
+
+        <div class="vr text-secondary d-none d-md-block"></div>
+
+        <!-- Total de Contas (com detalhe Pago/Falta inline) -->
+        <div class="d-flex flex-wrap align-items-baseline gap-2">
+            <span class="text-secondary small text-uppercase fw-semibold">Contas:</span>
+            <span class="fw-bold text-white">R$ {{ number_format($totalAmount, 2, ',', '.') }}</span>
+            <span class="small text-secondary">
+                (Pago: <span class="text-success fw-medium">R$ {{ number_format($paidAmount, 2, ',', '.') }}</span>)
+            </span>
         </div>
-    </div>
-    <div class="col-6 col-xl-3">
-        <div class="card-dark p-3 h-100">
-            <div class="text-secondary small text-uppercase fw-semibold mb-1">Falta Pagar</div>
-            <div class="h4 mb-0 fw-bold text-warning">R$ {{ number_format($pendingAmount, 2, ',', '.') }}</div>
+
+        <div class="vr text-secondary d-none d-md-block"></div>
+
+        <!-- Falta Pagar -->
+        <div class="d-flex align-items-baseline gap-2">
+            <span class="text-secondary small text-uppercase fw-semibold">Falta Pagar:</span>
+            <span class="fw-bold text-warning">R$ {{ number_format($pendingAmount, 2, ',', '.') }}</span>
         </div>
-    </div>
-    <div class="col-6 col-xl-3">
-        <div class="card-dark p-3 h-100">
-            <div class="text-secondary small text-uppercase fw-semibold mb-1">Saldo Livre Previsto</div>
-            <div class="h4 mb-0 fw-bold {{ $freeBalance >= 0 ? 'text-success' : 'text-danger' }}">
+
+        <div class="vr text-secondary d-none d-md-block"></div>
+
+        <!-- Saldo Livre -->
+        <div class="d-flex align-items-baseline gap-2">
+            <span class="text-secondary small text-uppercase fw-semibold">Saldo Livre:</span>
+            <span class="fw-bold {{ $freeBalance >= 0 ? 'text-success' : 'text-danger' }}">
                 R$ {{ number_format($freeBalance, 2, ',', '.') }}
-            </div>
+            </span>
         </div>
     </div>
 </div>
