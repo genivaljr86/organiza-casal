@@ -32,6 +32,11 @@
         outline: 2px dashed rgba(255, 255, 255, 0.35);
         outline-offset: -4px;
     }
+    .kanban-card.is-dragging {
+        opacity: 0.45;
+        transform: scale(0.98);
+        border-style: dashed;
+    }
     .board-nav-item {
         border-radius: 0.5rem;
         transition: background-color 0.15s ease, color 0.15s ease;
@@ -245,7 +250,7 @@
                     <div class="col-12 col-md-4">
                         <div class="rounded-3 p-3 h-100 d-flex flex-column kanban-col-{{ $statusKey }}"
                              x-bind:class="{ 'kanban-drop-active': dragOverStatus === '{{ $statusKey }}' }"
-                             x-on:dragover.prevent="dragOverStatus = '{{ $statusKey }}'"
+                             x-on:dragover.prevent="handleDragOver($event, '{{ $statusKey }}')"
                              x-on:dragleave="if (dragOverStatus === '{{ $statusKey }}') dragOverStatus = null"
                              x-on:drop.prevent="handleDrop($event, '{{ $statusKey }}')">
 
@@ -267,7 +272,7 @@
                                          draggable="true"
                                          data-task-id="{{ $task->id }}"
                                          x-on:dragstart="handleDragStart($event, {{ $task->id }})"
-                                         x-on:dragend="draggedTaskId = null; dragOverStatus = null"
+                                         x-on:dragend="handleDragEnd($event)"
                                          data-bs-toggle="modal"
                                          data-bs-target="#taskDetailModal-{{ $task->id }}">
 
@@ -368,36 +373,109 @@
     function kanbanBoard(csrfToken) {
         return {
             draggedTaskId: null,
+            draggedEl: null,
             dragOverStatus: null,
+            originalColumn: null,
+            originalNextSibling: null,
 
             handleDragStart(event, taskId) {
                 this.draggedTaskId = taskId;
+                this.draggedEl = event.currentTarget;
+                this.originalColumn = this.draggedEl.parentElement;
+                this.originalNextSibling = this.draggedEl.nextElementSibling;
+
                 event.dataTransfer.effectAllowed = 'move';
                 event.dataTransfer.setData('text/plain', taskId);
+
+                // Atraso de 0ms para o navegador capturar o ghost image opaco antes de esmaecer o card
+                requestAnimationFrame(() => {
+                    this.draggedEl?.classList.add('is-dragging');
+                });
+            },
+
+            handleDragOver(event, targetStatus) {
+                this.dragOverStatus = targetStatus;
+                if (!this.draggedEl) return;
+
+                const columnContainer = event.currentTarget.querySelector(`[data-column="${targetStatus}"]`);
+                if (!columnContainer) return;
+
+                const afterElement = this.getDragAfterElement(columnContainer, event.clientY);
+
+                if (afterElement == null) {
+                    columnContainer.appendChild(this.draggedEl);
+                } else if (afterElement !== this.draggedEl) {
+                    columnContainer.insertBefore(this.draggedEl, afterElement);
+                }
+            },
+
+            getDragAfterElement(container, mouseY) {
+                const siblings = [...container.querySelectorAll('.kanban-card:not(.is-dragging)')];
+
+                return siblings.reduce((closest, child) => {
+                    const box = child.getBoundingClientRect();
+                    const offset = mouseY - box.top - box.height / 2;
+
+                    if (offset < 0 && offset > closest.offset) {
+                        return { offset: offset, element: child };
+                    }
+                    return closest;
+                }, { offset: Number.NEGATIVE_INFINITY, element: null }).element;
             },
 
             async handleDrop(event, targetStatus) {
-                const taskId = this.draggedTaskId || event.dataTransfer.getData('text/plain');
+                const taskId = Number(this.draggedTaskId || event.dataTransfer.getData('text/plain'));
+                const movedBetweenColumns = this.originalColumn?.dataset.column !== targetStatus;
                 this.dragOverStatus = null;
+
                 if (!taskId) return;
 
+                const columnContainer = event.currentTarget.querySelector(`[data-column="${targetStatus}"]`);
+                const taskIds = Array.from(columnContainer.querySelectorAll('.kanban-card[data-task-id]'))
+                    .map(el => Number(el.dataset.taskId));
+
                 try {
-                    const response = await fetch(`/planejamento/tarefas/${taskId}/mover`, {
-                        method: 'POST',
+                    const response = await fetch('{{ route('planning.tasks.reorder') }}', {
+                        method: 'PATCH',
                         headers: {
                             'Content-Type': 'application/json',
                             'Accept': 'application/json',
                             'X-CSRF-TOKEN': csrfToken,
                         },
-                        body: JSON.stringify({ status: targetStatus }),
+                        body: JSON.stringify({
+                            board_id: {{ $activeBoard?->id ?? 'null' }},
+                            task_id: taskId,
+                            status: targetStatus,
+                            task_ids: taskIds,
+                        }),
                     });
 
-                    if (response.ok) {
+                    if (response.ok && movedBetweenColumns) {
+                        // Recarrega apenas se mudou de coluna para atualizar contadores e barra de progresso
                         window.location.reload();
                     }
                 } catch (error) {
-                    console.error('Erro ao mover tarefa:', error);
+                    console.error('Erro ao reordenar tarefa:', error);
+                } finally {
+                    this.cleanupDrag();
                 }
+            },
+
+            handleDragEnd() {
+                // Se o usuário soltou fora de uma coluna válida (ESC ou fora do quadro), restaura posição original
+                if (this.draggedEl && this.dragOverStatus !== null && this.originalColumn) {
+                    this.originalColumn.insertBefore(this.draggedEl, this.originalNextSibling);
+                }
+                this.cleanupDrag();
+            },
+
+            cleanupDrag() {
+                this.draggedEl?.classList.remove('is-dragging');
+                this.draggedTaskId = null;
+                this.draggedEl = null;
+                this.dragOverStatus = null;
+                this.originalColumn = null;
+                this.originalNextSibling = null;
             },
         };
     }
