@@ -41,6 +41,79 @@
             border-radius: 8px;
             object-fit: cover;
         }
+        /* Estilo Notion para modais e formulários */
+        .notion-title-input {
+            background: transparent !important;
+            border: none !important;
+            box-shadow: none !important;
+            font-size: 1.45rem;
+            font-weight: 700;
+            color: #fff !important;
+            padding: 0.25rem 0.4rem;
+            border-radius: 0.4rem;
+            transition: background-color 0.15s ease;
+        }
+        .notion-title-input:hover,
+        .notion-title-input:focus {
+            background-color: rgba(255, 255, 255, 0.05) !important;
+        }
+        .notion-title-input::placeholder {
+            color: rgba(255, 255, 255, 0.28);
+        }
+
+        .notion-prop-row {
+            display: flex;
+            align-items: center;
+            min-height: 36px;
+            padding: 2px 0;
+        }
+        .notion-prop-label {
+            width: 155px;
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            color: #9ca3af;
+            font-size: 0.85rem;
+        }
+        .notion-prop-value {
+            flex: 1;
+            min-width: 0;
+        }
+        .notion-control {
+            background-color: transparent !important;
+            border: 1px solid transparent !important;
+            color: #f3f4f6 !important;
+            font-size: 0.875rem;
+            padding: 0.3rem 0.55rem;
+            border-radius: 0.375rem;
+            box-shadow: none !important;
+            transition: background-color 0.15s ease, border-color 0.15s ease;
+        }
+        .notion-control:hover {
+            background-color: rgba(255, 255, 255, 0.05) !important;
+        }
+        .notion-control:focus {
+            background-color: rgba(255, 255, 255, 0.07) !important;
+            border-color: rgba(255, 255, 255, 0.18) !important;
+        }
+        .notion-control option {
+            background-color: #1f2328;
+            color: #f3f4f6;
+        }
+        .notion-notes-area {
+            background-color: rgba(255, 255, 255, 0.025) !important;
+            border: 1px solid rgba(255, 255, 255, 0.07) !important;
+            color: #e5e7eb !important;
+            font-size: 0.875rem;
+            border-radius: 0.5rem;
+            resize: none;
+        }
+        .notion-notes-area:focus {
+            background-color: rgba(255, 255, 255, 0.04) !important;
+            border-color: rgba(255, 255, 255, 0.2) !important;
+            box-shadow: none !important;
+        }
     </style>
 </head>
 <body>

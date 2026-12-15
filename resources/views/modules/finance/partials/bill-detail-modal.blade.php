@@ -1,33 +1,15 @@
 <x-modal id="billDetailModal" class="text-light">
     <x-slot:header>
-        <div>
-            <h5 class="modal-title fw-bold text-white mb-0" id="bdTitle">Carregando...</h5>
-            <small class="text-secondary">
-                <span id="bdCategory"></span> • <span id="bdType"></span>
-                <span id="bdInstallment" class="badge bg-secondary ms-1 d-none"></span>
-            </small>
-        </div>
+        <span class="small text-secondary d-flex align-items-center gap-2">
+            <i class="bi bi-receipt text-primary"></i>
+            <span>Contas / <span id="bdCategory"></span> • <span id="bdType"></span></span>
+            <span id="bdInstallment" class="badge bg-secondary d-none"></span>
+        </span>
     </x-slot:header>
 
-    <!-- Metadados: Vencimento e Responsável -->
-    <div class="d-flex justify-content-between align-items-center rounded-3 border border-secondary-subtle px-3 py-2 mb-3 small">
-        <div>
-            <span class="text-secondary">Vencimento:</span>
-            <span id="bdDueDate" class="ms-1 fw-semibold text-white"></span>
-            <span id="bdDueBadge" class="badge ms-1 d-none"></span>
-        </div>
-        <span id="bdOwnerBadge" class="badge"></span>
-    </div>
-
-    <!-- Status atual & Ação rápida de pagamento -->
-    <div id="bdStatusBox" class="alert alert-secondary py-2 px-3 small mb-3 d-flex justify-content-between align-items-center">
-        <span id="bdStatusText"></span>
-        <form id="bdTogglePayForm" method="POST" class="d-inline">
-            @csrf
-            <button type="submit" id="bdTogglePayBtn" class="btn btn-sm btn-success">
-                <i class="bi bi-check-lg me-1"></i>Marcar Paga
-            </button>
-        </form>
+    <!-- Título estilo página do Notion -->
+    <div class="mb-3 px-1">
+        <h4 class="fw-bold text-white mb-0" id="bdTitle">Carregando...</h4>
     </div>
 
     <!-- Aviso visual quando aberto via botão de Pagar em conta variável (needs_review) -->
@@ -42,26 +24,84 @@
         @method('PUT')
         <input type="hidden" name="mark_as_paid" id="bdMarkAsPaid" value="0">
 
-        <div class="mb-3">
-            <label for="bdAmount" class="form-label small fw-medium text-light">Valor desta fatura (R$)</label>
-            <input type="text"
-                   class="form-control bg-dark text-light border-secondary"
-                   id="bdAmount"
-                   name="amount"
-                   required>
-            <div class="form-check mt-2" id="bdUpdateBaseWrapper">
-                <input class="form-check-input" type="checkbox" value="1" id="bdUpdateBase" name="update_base">
-                <label class="form-check-label small text-secondary" for="bdUpdateBase">
-                    Atualizar também o valor base para os próximos meses
-                </label>
+        <!-- Lista de Propriedades Estilo Notion -->
+        <div class="d-flex flex-column gap-1 pb-3 mb-3 border-bottom border-secondary-subtle">
+            <!-- Status + Ação rápida -->
+            <div class="notion-prop-row">
+                <div class="notion-prop-label">
+                    <i class="bi bi-check2-circle"></i>
+                    <span>Status</span>
+                </div>
+                <div class="notion-prop-value d-flex flex-wrap align-items-center justify-content-between gap-2 px-2">
+                    <span id="bdStatusText" class="small"></span>
+                    <button type="submit" form="bdTogglePayForm" id="bdTogglePayBtn" class="btn btn-sm btn-success py-0 px-2">
+                        <i class="bi bi-check-lg me-1"></i>Marcar Paga
+                    </button>
+                </div>
+            </div>
+
+            <!-- Responsável -->
+            <div class="notion-prop-row">
+                <div class="notion-prop-label">
+                    <i class="bi bi-person"></i>
+                    <span>Responsável</span>
+                </div>
+                <div class="notion-prop-value px-2">
+                    <span id="bdOwnerBadge" class="badge rounded-pill"></span>
+                </div>
+            </div>
+
+            <!-- Vencimento -->
+            <div class="notion-prop-row">
+                <div class="notion-prop-label">
+                    <i class="bi bi-calendar-event"></i>
+                    <span>Vencimento</span>
+                </div>
+                <div class="notion-prop-value px-2 d-flex align-items-center gap-2">
+                    <span id="bdDueDate" class="small fw-semibold text-white"></span>
+                    <span id="bdDueBadge" class="badge d-none"></span>
+                </div>
+            </div>
+
+            <!-- Valor desta fatura -->
+            <div class="notion-prop-row">
+                <div class="notion-prop-label">
+                    <i class="bi bi-currency-dollar"></i>
+                    <span>Valor Fatura</span>
+                </div>
+                <div class="notion-prop-value">
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text bg-transparent border-0 text-secondary pe-1">R$</span>
+                        <input type="text"
+                               class="form-control form-control-sm notion-control fw-semibold"
+                               id="bdAmount"
+                               name="amount"
+                               required>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Opção de propagar valor base -->
+            <div class="notion-prop-row" id="bdUpdateBaseWrapper">
+                <div class="notion-prop-label"></div>
+                <div class="notion-prop-value px-2">
+                    <div class="form-check mb-0">
+                        <input class="form-check-input" type="checkbox" value="1" id="bdUpdateBase" name="update_base">
+                        <label class="form-check-label small text-secondary" for="bdUpdateBase">
+                            Atualizar valor base nos próximos meses
+                        </label>
+                    </div>
+                </div>
             </div>
         </div>
 
+        <!-- Blocos de Notas Estilo Página -->
         <div class="mb-3">
-            <label for="bdBillNotes" class="form-label small fw-medium text-light">
-                <i class="bi bi-receipt text-info me-1"></i>Notas desta fatura (mês específico)
+            <label for="bdBillNotes" class="small text-secondary mb-1 d-flex align-items-center gap-1">
+                <i class="bi bi-receipt text-info"></i>
+                <span>Notas desta fatura (mês específico)</span>
             </label>
-            <textarea class="form-control bg-dark text-light border-secondary"
+            <textarea class="form-control notion-notes-area"
                       id="bdBillNotes"
                       name="bill_notes"
                       rows="2"
@@ -69,10 +109,11 @@
         </div>
 
         <div class="mb-0">
-            <label for="bdExpenseNotes" class="form-label small fw-medium text-light">
-                <i class="bi bi-card-text text-warning me-1"></i>Observações gerais da conta (todas as parcelas/meses)
+            <label for="bdExpenseNotes" class="small text-secondary mb-1 d-flex align-items-center gap-1">
+                <i class="bi bi-card-text text-warning"></i>
+                <span>Observações gerais da conta (todas as parcelas/meses)</span>
             </label>
-            <textarea class="form-control bg-dark text-light border-secondary"
+            <textarea class="form-control notion-notes-area"
                       id="bdExpenseNotes"
                       name="expense_notes"
                       rows="2"
@@ -80,10 +121,15 @@
         </div>
     </form>
 
+    <!-- Formulário oculto para alternar pagamento sem aninhar <form> -->
+    <form id="bdTogglePayForm" method="POST" class="d-none">
+        @csrf
+    </form>
+
     <x-slot:footer>
         <div class="w-100 d-flex justify-content-between align-items-center">
             <form id="bdDestroyForm" method="POST"
-                    data-confirm="Excluir esta despesa removerá todas as parcelas/faturas ligadas a ela. Confirma?">
+                  data-confirm="Excluir esta despesa removerá todas as parcelas/faturas ligadas a ela. Confirma?">
                 @csrf
                 @method('DELETE')
                 <button type="submit" class="btn btn-sm btn-outline-danger">
@@ -92,8 +138,8 @@
             </form>
 
             <div class="d-flex gap-2">
-                <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Fechar</button>
-                <button type="submit" form="bdUpdateForm" class="btn btn-sm btn-primary fw-medium" id="bdSubmitBtn">
+                <button type="button" class="btn btn-sm btn-link text-secondary text-decoration-none" data-bs-dismiss="modal">Fechar</button>
+                <button type="submit" form="bdUpdateForm" class="btn btn-sm btn-primary px-3 fw-medium" id="bdSubmitBtn">
                     <i class="bi bi-check2-circle me-1"></i>Salvar Alterações
                 </button>
             </div>
@@ -141,19 +187,19 @@
             const dueEl = byId('bdDueDate');
             if (dueEl) {
                 dueEl.textContent = data.due_date_formatted ?? '';
-                dueEl.className = 'ms-1 fw-semibold ' + (data.is_overdue ? 'text-danger' : (data.is_due_soon ? 'text-warning' : 'text-white'));
+                dueEl.className = 'small fw-semibold ' + (data.is_overdue ? 'text-danger' : (data.is_due_soon ? 'text-warning' : 'text-white'));
             }
 
             const dueBadge = byId('bdDueBadge');
             if (dueBadge) {
                 if (data.is_overdue) {
                     dueBadge.textContent = 'Atrasada';
-                    dueBadge.className = 'badge bg-danger ms-1';
+                    dueBadge.className = 'badge bg-danger';
                 } else if (data.is_due_soon) {
                     dueBadge.textContent = 'Vence em breve';
-                    dueBadge.className = 'badge bg-warning text-dark ms-1';
+                    dueBadge.className = 'badge bg-warning text-dark';
                 } else {
-                    dueBadge.className = 'badge ms-1 d-none';
+                    dueBadge.className = 'badge d-none';
                 }
             }
 
@@ -164,22 +210,21 @@
                 ownerBadge.style.color = '#fff';
             }
 
-            const statusBox = byId('bdStatusBox');
             const statusText = byId('bdStatusText');
             const toggleBtn = byId('bdTogglePayBtn');
 
-            if (statusBox && statusText && toggleBtn) {
+            if (statusText && toggleBtn) {
                 if (data.status === 'paid') {
-                    statusBox.className = 'alert alert-success py-2 px-3 small mb-3 d-flex justify-content-between align-items-center';
+                    statusText.className = 'small text-success';
                     statusText.innerHTML = `<i class="bi bi-check-circle-fill me-1"></i>Pago${data.paid_by_name ? ' por <strong>' + data.paid_by_name + '</strong>' : ''}${data.paid_at_formatted ? ' em ' + data.paid_at_formatted : ''}`;
-                    toggleBtn.className = 'btn btn-sm btn-outline-light';
+                    toggleBtn.className = 'btn btn-sm btn-outline-secondary py-0 px-2';
                     toggleBtn.innerHTML = '<i class="bi bi-arrow-counterclockwise me-1"></i>Desfazer';
                 } else {
-                    statusBox.className = 'alert alert-secondary py-2 px-3 small mb-3 d-flex justify-content-between align-items-center';
+                    statusText.className = 'small text-light';
                     statusText.innerHTML = data.status === 'needs_review'
                         ? '<i class="bi bi-pencil-square me-1 text-info"></i>Aguardando confirmação de valor'
-                        : '<i class="bi bi-hourglass-split me-1"></i>Pendente de pagamento';
-                    toggleBtn.className = 'btn btn-sm btn-success';
+                        : '<i class="bi bi-hourglass-split me-1 text-warning"></i>Pendente de pagamento';
+                    toggleBtn.className = 'btn btn-sm btn-success py-0 px-2';
                     toggleBtn.innerHTML = '<i class="bi bi-check-lg me-1"></i>Marcar Paga';
                 }
             }
@@ -203,7 +248,7 @@
                 reviewBanner?.classList.remove('d-none');
                 if (markAsPaidInput) markAsPaidInput.value = '1';
                 if (submitBtn) {
-                    submitBtn.className = 'btn btn-sm btn-success fw-medium';
+                    submitBtn.className = 'btn btn-sm btn-success px-3 fw-medium';
                     submitBtn.innerHTML = '<i class="bi bi-check-lg me-1"></i>Confirmar Valor e Pagar';
                 }
 
@@ -217,7 +262,7 @@
                 reviewBanner?.classList.add('d-none');
                 if (markAsPaidInput) markAsPaidInput.value = '0';
                 if (submitBtn) {
-                    submitBtn.className = 'btn btn-sm btn-primary fw-medium';
+                    submitBtn.className = 'btn btn-sm btn-primary px-3 fw-medium';
                     submitBtn.innerHTML = '<i class="bi bi-check2-circle me-1"></i>Salvar Alterações';
                 }
             }
