@@ -17,6 +17,8 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\View\View;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use App\Core\Services\NotificationCenterService;
+
 
 /**
  * Controlador principal do módulo de Planejamento de Tarefas (Kanban).
@@ -242,7 +244,7 @@ class PlanningController extends Controller
      * Responde em JSON para atualização reativa via Alpine.js ou redireciona
      * mantendo o modal aberto em submissões tradicionais.
      */
-    public function storeSubtask(Request $request, Task $task): JsonResponse|RedirectResponse
+    public function storeSubtask(Request $request, Task $task, NotificationCenterService $notificationService): JsonResponse|RedirectResponse
     {
         $validator = Validator::make($request->all(), [
             'title' => 'required|string|max:150',
@@ -272,6 +274,22 @@ class PlanningController extends Controller
                 'subtask' => $this->serializeSubtask($subtask),
                 'counts' => $this->taskCounts($task),
             ], 201);
+        }
+
+        $actorId = (int) session('active_profile_id');
+
+        if ($actorId > 0 && is_null($task->profile_id)) {
+            $actorName = \App\Core\Models\Profile::find($actorId)?->name ?? 'Seu parceiro';
+
+            $notificationService->notifyPartner(
+                actorProfileId: $actorId,
+                channelSource: 'planning',
+                type: 'partner_task_created',
+                title: "{$actorName} criou uma tarefa da Casa",
+                body: $task->title,
+                actionUrl: route('planning.index', ['board' => $task->board_id], false),
+                payload: ['task_id' => $task->id, 'board_id' => $task->board_id]
+            );
         }
 
         return back()
@@ -383,7 +401,7 @@ class PlanningController extends Controller
      * Persiste a ordem vertical das tarefas na coluna de destino (suporta reordenar
      * na mesma coluna ou mover entre colunas já na posição exata onde foi solto).
      */
-    public function reorderTasks(Request $request): JsonResponse
+    public function reorderTasks(Request $request, NotificationCenterService $notificationService): JsonResponse
     {
         $data = $request->validate([
             'board_id' => 'required|integer|exists:planning_boards,id',
@@ -392,6 +410,12 @@ class PlanningController extends Controller
             'task_ids' => 'required|array|min:1',
             'task_ids.*' => 'integer|exists:planning_tasks,id',
         ]);
+
+        $task = Task::where('id', $data['task_id'])
+            ->where('board_id', $data['board_id'])
+            ->first();
+
+        $wasNotCompleted = $task && $task->status !== 'completed';
 
         DB::transaction(function () use ($data) {
             // Garante que o status da tarefa movida foi atualizado caso tenha trocado de coluna
@@ -409,6 +433,24 @@ class PlanningController extends Controller
                     ]);
             }
         });
+
+        if ($wasNotCompleted && $data['status'] === 'completed') {
+            $actorId = (int) session('active_profile_id');
+
+            if ($actorId > 0 && (is_null($task->profile_id) || (int) $task->profile_id !== $actorId)) {
+                $actorName = \App\Core\Models\Profile::find($actorId)?->name ?? 'Seu parceiro';
+
+                $notificationService->notifyPartner(
+                    actorProfileId: $actorId,
+                    channelSource: 'planning',
+                    type: 'partner_task_completed',
+                    title: "{$actorName} concluiu uma tarefa",
+                    body: $task->title,
+                    actionUrl: route('planning.index', ['board' => $task->board_id], false),
+                    payload: ['task_id' => $task->id, 'board_id' => $task->board_id]
+                );
+            }
+        }
 
         return response()->json(['ok' => true]);
     }

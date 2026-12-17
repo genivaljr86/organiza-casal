@@ -20,6 +20,10 @@ Route::prefix('configuracoes')->name('settings.')->group(function () {
 // Core: Notificações
 Route::post('/notificacoes/marcar-vistas', [NotificationController::class, 'markSeen'])->name('notifications.mark-seen');
 Route::get('/notificacoes/{notification}/abrir', [NotificationController::class, 'open'])->name('notifications.open');
+Route::post('/notificacoes/push/inscrever', [NotificationController::class, 'storePushSubscription'])->name('notifications.push.subscribe');
+Route::delete('/notificacoes/push/inscrever', [NotificationController::class, 'destroyPushSubscription'])->name('notifications.push.unsubscribe');
+Route::post('/notificacoes/push/testar', [NotificationController::class, 'testPush'])->name('notifications.push.test');
+Route::get('/notificacoes/push/inscricao', [NotificationController::class, 'getPushSubscription'])->name('notifications.push.show');
 
 // Core: Seleção e gestão de perfis
 Route::get('/', [ProfileController::class, 'index'])->name('profiles.index');

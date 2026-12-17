@@ -9,6 +9,8 @@ use Illuminate\Support\Collection;
 
 class NotificationCenterService
 {
+
+    public function __construct(protected WebPushService $webPushService) {}
     /**
      * Sincroniza as notificações financeiras (atrasadas, vencendo em até 3 dias
      * e variáveis aguardando confirmação) para todos os perfis cadastrados.
@@ -105,9 +107,49 @@ class NotificationCenterService
         return $notification;
     }
 
+    /**
+     * Notifica o(s) outro(s) perfil(is) sobre uma ação em tempo real do parceiro.
+     */
+    public function notifyPartner(
+        int $actorProfileId,
+        string $channelSource,
+        string $type,
+        string $title,
+        string $body,
+        string $actionUrl,
+        array $payload = []
+    ): void {
+        $partners = Profile::where('id', '!=', $actorProfileId)->get();
+
+        foreach ($partners as $partner) {
+            $dedupeKey = "partner_{$type}_" . md5($actionUrl . '|' . $title . '|' . now()->format('Y-m-d H:i:s'));
+
+            $this->upsertNotification($partner, $dedupeKey, [
+                'channel_source' => $channelSource,
+                'type' => $type,
+                'title' => $title,
+                'body' => $body,
+                'action_url' => $actionUrl,
+                'payload' => array_merge($payload, ['preference' => 'partner_actions']),
+            ]);
+        }
+    }
+
     protected function dispatchExternalChannels(Profile $profile, ProfileNotification $notification): void
     {
-        // Hook futuro para Web Push Notifications
+        $preference = $notification->payload['preference'] ?? 'any';
+
+        // Evita disparar push em massa durante o syncFinanceNotifications() comum
+        if ($notification->channel_source === 'finance' && in_array($notification->type, ['overdue', 'due_soon'], true)) {
+            return;
+        }
+
+        $this->webPushService->sendToProfile($profile, [
+            'title' => $notification->title,
+            'body' => $notification->body,
+            'url' => $notification->action_url,
+            'tag' => $notification->dedupe_key,
+        ], $preference);
     }
 
     /**

@@ -19,6 +19,8 @@ class SettingsController extends Controller
 {
     public function index(): View|RedirectResponse
     {
+        $profiles = Profile::orderBy('name')->get();
+
         $activeProfile = Profile::find(session('active_profile_id'));
         if (!$activeProfile) {
             return redirect()->route('profiles.index');
@@ -42,6 +44,7 @@ class SettingsController extends Controller
             'serviceAccountMeta' => $serviceAccountMeta,
             'hasCredentials' => $hasCredentials,
             'calendarId' => SystemSetting::getValue('google_calendar_id'),
+            'profiles' => $profiles
         ]);
     }
 

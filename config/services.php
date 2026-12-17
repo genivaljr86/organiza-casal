@@ -39,4 +39,10 @@ return [
         'url' => env('FINANCE_WEBHOOK_URL'),
     ],
 
+    'webpush' => [
+        'subject' => env('VAPID_SUBJECT', 'mailto:contato@organizacasal.local'),
+        'public_key' => env('VAPID_PUBLIC_KEY'),
+        'private_key' => env('VAPID_PRIVATE_KEY'),
+    ],
+
 ];
