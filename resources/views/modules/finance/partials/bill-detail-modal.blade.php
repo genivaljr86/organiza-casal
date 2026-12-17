@@ -27,7 +27,7 @@
         <!-- Lista de Propriedades Estilo Notion -->
         <div class="d-flex flex-column gap-1 pb-3 mb-3 border-bottom border-secondary-subtle">
             <!-- Status + Ação rápida -->
-            <div class="notion-prop-row">
+            <div class="notion-prop-row" id="bdStatusBox">
                 <div class="notion-prop-label">
                     <i class="bi bi-check2-circle"></i>
                     <span>Status</span>
