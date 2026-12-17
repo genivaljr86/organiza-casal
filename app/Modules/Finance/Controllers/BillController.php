@@ -15,6 +15,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\View\View;
 use Illuminate\Http\JsonResponse;
+use App\Core\Services\NotificationCenterService;
 
 /**
  * Controlador da tela de Controle de Contas e Receitas mensais.
@@ -121,7 +122,7 @@ class BillController extends Controller
      * Valida e cria uma nova despesa (fixa, variável ou parcelada).
      * Utiliza a Error Bag 'createExpense' para reabrir o modal correto em caso de falha.
      */
-    public function storeExpense(Request $request): RedirectResponse
+    public function storeExpense(Request $request, NotificationCenterService $notificationService): RedirectResponse
     {
         // Normaliza vírgula decimal brasileira (ex: "2000,62" -> "2000.62") e zeros à esquerda no dia (ex: "07" -> "7")
         $request->merge([
@@ -152,7 +153,26 @@ class BillController extends Controller
             'due_day.max' => 'O dia deve ser entre 1 e 31.',
         ]);
 
-        $this->expenseService->createExpense($data);
+        $expense = $this->expenseService->createExpense($data);
+
+        $actorId = (int) session('active_profile_id');
+
+        if ($actorId > 0 && is_null($expense->profile_id) && !$expense->is_simulation) {
+            $actorName = \App\Core\Models\Profile::find($actorId)?->name ?? 'Seu parceiro';
+            $amountFormatted = 'R$ ' . number_format((float) $expense->base_amount, 2, ',', '.');
+
+            $notificationService->notifyPartner(
+                actorProfileId: $actorId,
+                channelSource: 'finance',
+                type: 'partner_expense_created',
+                title: "{$actorName} adicionou uma conta da Casa",
+                body: "{$expense->title} • {$amountFormatted} (Vence dia {$expense->due_day})",
+                actionUrl: route('finance.bills.index', [
+                    'month' => $expense->start_date->format('Y-m'),
+                ], false),
+                payload: ['expense_id' => $expense->id]
+            );
+        }
 
         return back()->with('success', 'Despesa cadastrada com sucesso!');
     }
@@ -249,7 +269,7 @@ class BillController extends Controller
      * Alterna o estado de pagamento de uma fatura entre paga ('paid') e pendente ('pending'),
      * registrando qual perfil efetuou a baixa.
      */
-    public function togglePay(Bill $bill): RedirectResponse
+    public function togglePay(Bill $bill, NotificationCenterService $notificationService): RedirectResponse
     {
         $activeProfileId = session('active_profile_id');
         if (!$activeProfileId) {
@@ -259,6 +279,31 @@ class BillController extends Controller
         $this->expenseService->toggleBillPayment($bill, $activeProfileId);
 
         $msg = $bill->status === 'paid' ? 'Conta marcada como paga!' : 'Pagamento desfeito.';
+
+
+        // Dentro de togglePay(Bill $bill, NotificationCenterService $notificationService)
+        if ($bill->status === 'paid') {
+            $actorId = (int) session('active_profile_id');
+            $actorName = $bill->paidBy?->name ?? 'Seu parceiro';
+            $amountFormatted = 'R$ ' . number_format((float) $bill->amount, 2, ',', '.');
+            $parcel = $bill->installment_label ? " ({$bill->installment_label})" : '';
+
+            // Notifica apenas se for conta da Casa (profile_id null) ou pertencente a outro perfil
+            if ($actorId > 0 && (is_null($bill->expense->profile_id) || (int) $bill->expense->profile_id !== $actorId)) {
+                $notificationService->notifyPartner(
+                    actorProfileId: $actorId,
+                    channelSource: 'finance',
+                    type: 'partner_bill_paid',
+                    title: "{$actorName} pagou uma conta",
+                    body: "{$bill->expense->title}{$parcel} • {$amountFormatted}",
+                    actionUrl: route('finance.bills.index', [
+                        'month' => $bill->due_date->format('Y-m'),
+                        'bill' => $bill->id,
+                    ], false),
+                    payload: ['bill_id' => $bill->id]
+                );
+            }
+        }
 
         return back()->with('success', $msg);
     }
