@@ -1,8 +1,8 @@
 {{--
     Modal de Detalhes e Edição da Tarefa + Checklist Reativo de Subtarefas
     Props esperadas:
-      - $task: instância de Task com relação 'subtasks' carregada
-      - $profiles: coleção de perfis do casal para atribuição de responsável
+    - $task: instância de Task com relação 'subtasks' carregada
+    - $profiles: coleção de perfis do casal para atribuição de responsável
 --}}
 @php
     // Serializa as subtarefas iniciais para hidratação direta no estado do Alpine.js
@@ -30,50 +30,86 @@
             <span class="badge rounded-pill" style="background-color: {{ $task->owner_color }}; color: #fff;">
                 {{ $task->owner_name }}
             </span>
-            <h5 class="modal-title text-white mb-0">{{ $task->title }}</h5>
+            <span class="small text-secondary">Detalhes da Tarefa</span>
         </div>
     </x-slot:header>
 
     {{-- Formulário de Edição dos Dados Principais da Tarefa --}}
-    <form action="{{ route('planning.tasks.update', $task) }}" method="POST" class="mb-4 pb-4 border-bottom border-secondary">
+    <form action="{{ route('planning.tasks.update', $task) }}" method="POST" class="mb-4 pb-4 border-bottom border-secondary-subtle">
         @csrf
         @method('PUT')
 
+        <!-- Título grande editável estilo página do Notion -->
         <div class="mb-3">
-            <label class="form-label small text-secondary">Título da Tarefa</label>
-            <input type="text" name="title" class="form-control" value="{{ $task->title }}" required>
+            <input type="text"
+                   name="title"
+                   class="form-control notion-title-input"
+                   value="{{ $task->title }}"
+                   placeholder="Título da tarefa..."
+                   required>
         </div>
 
-        <div class="row g-2 mb-3">
-            <div class="col-md-4">
-                <label class="form-label small text-secondary">Coluna / Status</label>
-                <select name="status" class="form-select">
-                    <option value="not_started" {{ $task->status === 'not_started' ? 'selected' : '' }}>Não Iniciado</option>
-                    <option value="in_progress" {{ $task->status === 'in_progress' ? 'selected' : '' }}>Em Andamento</option>
-                    <option value="completed" {{ $task->status === 'completed' ? 'selected' : '' }}>Concluído</option>
-                </select>
+        <!-- Lista de Propriedades Estilo Notion -->
+        <div class="d-flex flex-column gap-1 pb-3 mb-3 border-bottom border-secondary-subtle">
+            <!-- Coluna / Status -->
+            <div class="notion-prop-row">
+                <div class="notion-prop-label">
+                    <i class="bi bi-columns-gap"></i>
+                    <span>Status</span>
+                </div>
+                <div class="notion-prop-value">
+                    <select name="status" class="form-select form-select-sm notion-control">
+                        <option value="not_started" {{ $task->status === 'not_started' ? 'selected' : '' }}>Não Iniciado</option>
+                        <option value="in_progress" {{ $task->status === 'in_progress' ? 'selected' : '' }}>Em Andamento</option>
+                        <option value="completed" {{ $task->status === 'completed' ? 'selected' : '' }}>Concluído</option>
+                    </select>
+                </div>
             </div>
-            <div class="col-md-4">
-                <label class="form-label small text-secondary">Responsável</label>
-                <select name="profile_id" class="form-select">
-                    <option value="" {{ is_null($task->profile_id) ? 'selected' : '' }}>Compartilhada (Casa)</option>
-                    <?php foreach ($profiles as $p): ?>
-                        <option value="{{ $p->id }}" {{ $task->profile_id == $p->id ? 'selected' : '' }}>{{ $p->name }}</option>
-                    <?php endforeach; ?>
-                </select>
+
+            <!-- Responsável -->
+            <div class="notion-prop-row">
+                <div class="notion-prop-label">
+                    <i class="bi bi-person"></i>
+                    <span>Responsável</span>
+                </div>
+                <div class="notion-prop-value">
+                    <select name="profile_id" class="form-select form-select-sm notion-control">
+                        <option value="" {{ is_null($task->profile_id) ? 'selected' : '' }}>Compartilhada (Casa)</option>
+                        @foreach($profiles as $p)
+                            <option value="{{ $p->id }}" {{ $task->profile_id == $p->id ? 'selected' : '' }}>{{ $p->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
             </div>
-            <div class="col-md-4">
-                <label class="form-label small text-secondary">Data Estimada</label>
-                <input type="date" name="due_date" class="form-control" value="{{ $task->due_date?->format('Y-m-d') }}">
+
+            <!-- Data Estimada -->
+            <div class="notion-prop-row">
+                <div class="notion-prop-label">
+                    <i class="bi bi-calendar-event"></i>
+                    <span>Data estimada</span>
+                </div>
+                <div class="notion-prop-value">
+                    <input type="date"
+                           name="due_date"
+                           class="form-control form-control-sm notion-control"
+                           value="{{ $task->due_date?->format('Y-m-d') }}">
+                </div>
             </div>
         </div>
 
+        <!-- Descrição Geral -->
         <div class="mb-3">
-            <label class="form-label small text-secondary">Descrição Geral</label>
-            <textarea name="description" rows="2" class="form-control" placeholder="Anotações gerais, medidas, contatos ou links...">{{ $task->description }}</textarea>
+            <div class="small text-secondary mb-2 d-flex align-items-center gap-1">
+                <i class="bi bi-text-left"></i>
+                <span>Descrição geral</span>
+            </div>
+            <textarea name="description"
+                      rows="2"
+                      class="form-control notion-notes-area"
+                      placeholder="Anotações gerais, medidas, contatos ou links...">{{ $task->description }}</textarea>
         </div>
 
-        <button type="submit" class="btn btn-sm btn-primary fw-medium">
+        <button type="submit" class="btn btn-sm btn-primary px-3 fw-medium">
             <i class="bi bi-check2 me-1"></i> Salvar Alterações
         </button>
     </form>
@@ -142,10 +178,10 @@
                     <div x-show="expandedId === sub.id" x-cloak class="mt-2 ps-4">
                         <div x-show="editingId !== sub.id">
                             <p x-show="sub.description"
-                            class="small text-light mb-0"
-                            x-html="linkifyText(sub.description)"></p>
+                               class="small text-light mb-0"
+                               x-html="linkifyText(sub.description)"></p>
                             <p x-show="!sub.description"
-                            class="small text-secondary fst-italic mb-0">
+                               class="small text-secondary fst-italic mb-0">
                                 Sem detalhes adicionais. Clique no lápis para adicionar.
                             </p>
                         </div>
@@ -153,7 +189,7 @@
                         <div x-show="editingId === sub.id" class="mt-1">
                             <div class="mb-2">
                                 <input type="text"
-                                       class="form-control form-control-sm"
+                                       class="form-control form-control-sm notion-control"
                                        x-model="editTitle"
                                        x-on:keydown.enter.prevent="saveEdit(sub)"
                                        x-on:keydown.escape="cancelEdit()"
@@ -161,7 +197,7 @@
                             </div>
                             <div class="mb-2">
                                 <textarea rows="2"
-                                          class="form-control form-control-sm"
+                                          class="form-control form-control-sm notion-notes-area"
                                           x-model="editDescription"
                                           placeholder="Detalhes, medidas, links ou observações..."></textarea>
                             </div>
@@ -174,7 +210,7 @@
                                 </button>
                                 <button type="button"
                                         x-on:click="cancelEdit()"
-                                        class="btn btn-sm btn-outline-secondary">
+                                        class="btn btn-sm btn-link text-secondary text-decoration-none">
                                     Cancelar
                                 </button>
                             </div>
@@ -215,7 +251,7 @@
                 <div x-show="showNewDesc" x-cloak class="mt-2 ps-4">
                     <textarea rows="2"
                               x-model="newDescription"
-                              class="form-control form-control-sm"
+                              class="form-control form-control-sm notion-notes-area"
                               placeholder="Descrição opcional (visível ao clicar no item)..."></textarea>
                 </div>
             </div>
@@ -242,7 +278,7 @@
                     </button>
                 @endif
 
-                <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Fechar</button>
+                <button type="button" class="btn btn-sm btn-link text-secondary text-decoration-none" data-bs-dismiss="modal">Fechar</button>
             </div>
         </div>
     </x-slot:footer>
@@ -416,7 +452,7 @@
             }
         };
     }
-    
+
     /**
      * Fecha o modal de detalhes da tarefa, pré-preenche o Simulador com os dados
      * da tarefa concluída e abre o modal do Simulador.
