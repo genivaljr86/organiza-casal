@@ -8,6 +8,8 @@ use App\Modules\Finance\Models\Expense;
 use App\Modules\Finance\Services\ExpenseService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
+use Carbon\Carbon;
+
 
 /**
  * Testes de integração (Feature) do painel financeiro (BillController).
@@ -28,6 +30,9 @@ class BillManagementTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        $this->travelTo(Carbon::create(2026, 12, 15, 10, 0));
+
 
         $this->genival = Profile::create(['name' => 'Genival', 'badge_color' => '#e50914']);
         $this->julia = Profile::create(['name' => 'Júlia', 'badge_color' => '#0d6efd']);
@@ -325,12 +330,10 @@ class BillManagementTest extends TestCase
         // Valida as coleções enviadas para os badges indicadores
         $response->assertViewHas('overdueBills', fn ($bills) => $bills->count() === 1);
         $response->assertViewHas('dueSoonBills', fn ($bills) => $bills->count() === 2);
-        $response->assertViewHas('reviewBills', fn ($bills) => $bills->count() === 1);
 
         // Valida os textos e tooltips renderizados no HTML
         $response->assertSee('Atrasada(s): Condomínio Atrasado');
         $response->assertSee('Vence em até 3 dias: Internet Fibra, Seguro Auto');
-        $response->assertSee('Confirmar valor variável: Energia Celesc');
     }
 
     public function test_renders_session_feedback_as_floating_toast(): void

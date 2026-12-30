@@ -52,7 +52,7 @@
     </div>
 
     <!-- Indicadores de Atenção com Painel Flutuante Interativo -->
-    @if($overdueBills->isNotEmpty() || $dueSoonBills->isNotEmpty() || $reviewBills->isNotEmpty())
+    @if($overdueBills->isNotEmpty() || $dueSoonBills->isNotEmpty())
         <div class="d-flex flex-wrap align-items-center gap-2">
             @if($overdueBills->isNotEmpty())
                 <div class="position-relative" x-data="{ open: false }" @mouseenter="open = true" @mouseleave="open = false">
@@ -117,38 +117,7 @@
                     </div>
                 </div>
             @endif
-
-            @if($reviewBills->isNotEmpty())
-                <div class="position-relative" x-data="{ open: false }" @mouseenter="open = true" @mouseleave="open = false">
-                    <button type="button"
-                            @click="open = !open"
-                            class="badge rounded-pill bg-info-subtle text-info border border-info-subtle px-3 py-2 d-inline-flex align-items-center gap-2 fs-6"
-                            title="Confirmar valor variável: {{ $reviewBills->pluck('expense.title')->join(', ') }}">
-                        <i class="bi bi-pencil-square"></i>
-                        <span class="fw-semibold">{{ $reviewBills->count() }}</span>
-                        <span class="small fw-normal d-none d-sm-inline">variável(is)</span>
-                    </button>
-
-                    <!-- Card Flutuante de Contas Variáveis Pendentes -->
-                    <div x-show="open"
-                         x-transition.opacity.duration.150ms
-                         x-cloak
-                         class="position-absolute end-0 mt-2 p-3 rounded-3 bg-dark border border-info shadow-lg"
-                         style="min-width: 270px; z-index: 1050;">
-                        <div class="small fw-semibold text-info text-uppercase mb-2">
-                            <i class="bi bi-pencil-square me-1"></i>Confirmar Valor Variável
-                        </div>
-                        <ul class="list-unstyled mb-0 d-flex flex-column gap-1 small">
-                            @foreach($reviewBills as $item)
-                                <li class="d-flex justify-content-between align-items-center text-light">
-                                    <span>{{ $item->expense->title }} ({{ $item->due_date->format('d/m') }})</span>
-                                    <span class="fw-semibold text-info">R$ {{ number_format($item->getAmountForScope($scope), 2, ',', '.') }}</span>
-                                </li>
-                            @endforeach
-                        </ul>
-                    </div>
-                </div>
-            @endif
+            
         </div>
     @endif
 </div>

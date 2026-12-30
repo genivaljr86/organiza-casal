@@ -7,6 +7,7 @@ use App\Modules\Finance\Services\ExpenseService;
 use App\Modules\Finance\Services\IncomeService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
+use Carbon\Carbon;
 
 /**
  * Testes de integração (Feature) do fluxo de Receitas e Saldo Livre.
@@ -28,6 +29,8 @@ class IncomeTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        $this->travelTo(Carbon::create(2026, 12, 15, 10, 0));
 
         $this->genival = Profile::create(['name' => 'Genival', 'badge_color' => '#e50914']);
         $this->julia = Profile::create(['name' => 'Júlia', 'badge_color' => '#0d6efd']);

@@ -87,7 +87,6 @@ class BillController extends Controller
         // Separa faturas que exigem atenção imediata para os indicadores compactos
         $overdueBills = $bills->filter(fn (Bill $b) => $b->is_overdue);
         $dueSoonBills = $bills->filter(fn (Bill $b) => $b->is_due_soon);
-        $reviewBills = $bills->where('status', 'needs_review');
 
         // Define a cor do título do mês seguindo a hierarquia:
         // 1º Vermelho (atrasadas) -> 2º Amarelo (vencendo em breve) -> 3º Branco (padrão)
@@ -113,7 +112,6 @@ class BillController extends Controller
             'freeBalance',
             'overdueBills',
             'dueSoonBills',
-            'reviewBills',
             'monthTitleColorClass'
         ));
     }
